@@ -1,0 +1,6 @@
+{
+  "name": "The Haunted Khmer Village",
+  "description": "3D survival horror foundation set in a nocturnal Cambodian countryside village with traditional Khmer wooden architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

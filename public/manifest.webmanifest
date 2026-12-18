@@ -1,0 +1,10 @@
+{
+  "name": "The Haunted Khmer Village",
+  "short_name": "Khmer Village",
+  "description": "3D survival horror foundation set in a nocturnal Cambodian countryside village.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#06080c",
+  "theme_color": "#06080c"
+}
