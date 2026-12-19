@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { KhmerMaterialLibrary } from '../materials/KhmerMaterialLibrary';
+import { attachWindSwayShader, type KhmerMaterialLibrary } from '../materials/KhmerMaterialLibrary';
 import type { ProceduralTextureSet } from '../textures/ProceduralTextures';
 import type { CircleObstacle } from '../systems/terrainMath';
 import { getNearestRoadDistance, getRiverCenterX, getTerrainHeightAt } from '../systems/terrainMath';
@@ -8,7 +8,7 @@ import { getNearestRoadDistance, getRiverCenterX, getTerrainHeightAt } from '../
 export interface FoliageHandle {
   group: THREE.Group;
   circleObstacles: CircleObstacle[];
-  update: (elapsed: number) => void;
+  update: (elapsed: number, daylightFactor?: number) => void;
   dispose: () => void;
 }
 
@@ -54,7 +54,7 @@ function buildGrassClumpGeometry(): THREE.BufferGeometry {
 
   for (let b = 0; b < bladeCount; b++) {
     const angle = (b / bladeCount) * Math.PI * 2 + (b % 2) * 0.35;
-    const h = 0.38 + (b % 3) * 0.14;
+    const h = 0.42 + (b % 3) * 0.16;
     const lean = 0.18 + (b % 2) * 0.12;
     const w = 0.055;
 
@@ -89,18 +89,26 @@ export function createFoliageAndTrees(
   const circleObstacles: CircleObstacle[] = [];
 
   const nearLandmark = (x: number, z: number): boolean => {
-    if (getNearestRoadDistance(x, z) < 2.6) return true;
-    if (Math.abs(x - getRiverCenterX(z)) < 5.2) return true;
-    if (Math.hypot(x - 44, z - 26) < 13.5) return true; // Lake
-    if (x > 34 && x < 70 && z > -35 && z < 14) return true; // Rice fields
-    if (Math.hypot(x - 1.6, z + 6.2) < 6.5) return true; // Hero house
-    if (Math.hypot(x + 15.5, z - 5.5) < 5.8) return true; // West house
-    if (Math.hypot(x - 15.5, z - 6.5) < 6.8) return true; // East house
-    if (Math.hypot(x + 38, z + 34) < 14.5) return true; // Pagoda
-    if (Math.hypot(x - 4, z + 60) < 13.5) return true; // Temple
-    if (Math.hypot(x + 48, z - 8) < 13.0) return true; // School
-    if (Math.hypot(x + 36, z - 46) < 11.5) return true; // Cemetery
-    if (Math.hypot(x + 26, z - 34) < 4.5) return true; // Cave mouth
+    if (getNearestRoadDistance(x, z) < 2.7) return true;
+    if (Math.abs(x - getRiverCenterX(z)) < 5.4) return true;
+    if (Math.hypot(x - 44, z - 26) < 13.8) return true; // Lake
+    if (x > 34 && x < 82 && z > -38 && z < 14) return true; // Expanded rice fields
+    if (Math.hypot(x - 1.6, z + 6.2) < 6.8) return true; // Hero house
+    if (Math.hypot(x + 15.5, z - 5.5) < 6.0) return true; // West house
+    if (Math.hypot(x - 15.5, z - 6.5) < 7.0) return true; // East house
+    if (Math.hypot(x + 18.5, z + 18.5) < 6.5) return true; // NW Weaver's house
+    if (Math.hypot(x - 14.5, z + 18.5) < 6.5) return true; // NE Elder's house
+    if (Math.hypot(x - 18.5, z - 36.0) < 6.5) return true; // SE Fisherman's house
+    if (Math.hypot(x - 11.5, z - 24.5) < 8.5) return true; // Marketplace
+    if (Math.hypot(x + 38, z + 34) < 14.8) return true; // Pagoda
+    if (Math.hypot(x - 4, z + 60) < 15.0) return true; // Temple
+    if (Math.hypot(x + 62, z + 48) < 12.5) return true; // Jungle Temple
+    if (Math.hypot(x + 48, z - 8) < 13.5) return true; // School
+    if (Math.hypot(x - 48, z - 54) < 13.5) return true; // Abandoned Hospital
+    if (Math.hypot(x + 36, z - 48) < 14.0) return true; // Expanded Cemetery
+    if (Math.hypot(x + 26, z - 34) < 4.5) return true; // South cave mouth
+    if (Math.hypot(x + 48, z + 15) < 4.8) return true; // West hidden cave mouth
+    if (Math.hypot(x - 68, z + 42) < 8.0) return true; // Secret hollow
     return false;
   };
 
@@ -127,88 +135,151 @@ export function createFoliageAndTrees(
     [18.2, -14.5, 1.08],
     [-25.5, -10.5, 1.12],
     [52.0, 18.0, 1.06],
+    [35.0, 52.0, 1.04],
+    [-24.0, -32.0, 1.02],
   ];
 
-  for (let i = 0; i < 42; i++) {
-    const angle = (i / 42) * Math.PI * 2;
-    const radius = 34 + pseudoRand(i + 5) * 48;
+  for (let i = 0; i < 62; i++) {
+    const angle = (i / 62) * Math.PI * 2;
+    const radius = 34 + pseudoRand(i + 5) * 72;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
     if (!nearLandmark(tx, tz)) {
-      palmCoords.push([tx, tz, 0.88 + pseudoRand(i + 99) * 0.4]);
+      palmCoords.push([tx, tz, 0.88 + pseudoRand(i + 99) * 0.42]);
     }
   }
 
+  const treeMatrixHelper = new THREE.Object3D();
+  const childMatrixHelper = new THREE.Object3D();
+  const frondMatrixHelper = new THREE.Object3D();
+  const combinedMat = new THREE.Matrix4();
+
+  const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, materials.palmTrunk, palmCoords.length);
+  palmTrunks.castShadow = true;
+  const palmCrowns = new THREE.InstancedMesh(crownNodeGeo, materials.palmTrunk, palmCoords.length);
+  const palmFronds = new THREE.InstancedMesh(frondGeo, materials.palmFrond, palmCoords.length * 9);
+
+  let palmFrondIndex = 0;
   for (let idx = 0; idx < palmCoords.length; idx++) {
     const [tx, tz, scale] = palmCoords[idx];
     const ty = getTerrainHeightAt(tx, tz);
-    const tree = new THREE.Group();
-    tree.position.set(tx, ty, tz);
-    tree.rotation.y = pseudoRand(idx * 7 + 3) * Math.PI * 2;
-    tree.scale.setScalar(scale);
+    treeMatrixHelper.position.set(tx, ty, tz);
+    treeMatrixHelper.rotation.set(0, pseudoRand(idx * 7 + 3) * Math.PI * 2, 0);
+    treeMatrixHelper.scale.setScalar(scale);
+    treeMatrixHelper.updateMatrix();
 
-    const trunk = new THREE.Mesh(palmTrunkGeo, materials.palmTrunk);
-    trunk.castShadow = idx < 12;
-    tree.add(trunk);
+    palmTrunks.setMatrixAt(idx, treeMatrixHelper.matrix);
 
-    const crown = new THREE.Group();
-    crown.position.set(0.28, 8.5, 0.05);
-    crown.add(new THREE.Mesh(crownNodeGeo, materials.palmTrunk));
+    childMatrixHelper.position.set(0.28, 8.5, 0.05);
+    childMatrixHelper.rotation.set(0, 0, 0);
+    childMatrixHelper.scale.setScalar(1);
+    childMatrixHelper.updateMatrix();
+    combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+    palmCrowns.setMatrixAt(idx, combinedMat);
 
     for (let f = 0; f < 9; f++) {
-      const frond = new THREE.Mesh(frondGeo, materials.palmFrond);
-      frond.rotation.y = (f / 9) * Math.PI * 2 + pseudoRand(f + idx) * 0.22;
-      frond.rotation.z = f % 2 === 0 ? 0.14 : -0.06;
-      crown.add(frond);
+      frondMatrixHelper.position.set(0.28, 8.5, 0.05);
+      frondMatrixHelper.rotation.set(
+        0,
+        (f / 9) * Math.PI * 2 + pseudoRand(f + idx) * 0.22,
+        f % 2 === 0 ? 0.14 : -0.06,
+      );
+      frondMatrixHelper.scale.setScalar(1);
+      frondMatrixHelper.updateMatrix();
+      combinedMat.multiplyMatrices(treeMatrixHelper.matrix, frondMatrixHelper.matrix);
+      palmFronds.setMatrixAt(palmFrondIndex++, combinedMat);
     }
-    tree.add(crown);
-    group.add(tree);
+
     circleObstacles.push({ id: `palm_tree_${idx}`, x: tx, z: tz, radius: 0.42 * scale });
   }
+  palmTrunks.instanceMatrix.needsUpdate = true;
+  palmCrowns.instanceMatrix.needsUpdate = true;
+  palmFronds.instanceMatrix.needsUpdate = true;
+  palmTrunks.computeBoundingSphere();
+  palmCrowns.computeBoundingSphere();
+  palmFronds.computeBoundingSphere();
+  group.add(palmTrunks, palmCrowns, palmFronds);
 
-  // 2. Banana Tree Clumps near village houses & gardens
+  // 2. Banana Tree Clumps near village houses & gardens (InstancedMesh)
   const bananaStemGeo = new THREE.CylinderGeometry(0.11, 0.16, 2.3, 6);
   const bananaLeafGeo = new THREE.PlaneGeometry(0.75, 1.9);
   bananaLeafGeo.translate(0, 0.95, 0);
   disposables.push(bananaStemGeo, bananaLeafGeo);
-  for (const [bx, bz] of [
+  const bananaCoords: ReadonlyArray<[number, number]> = [
     [-19.5, 11.2],
     [11.2, 11.5],
     [-6.5, -1.5],
     [20.5, 14.5],
-  ]) {
+    [-23.5, -16.5],
+    [19.5, -16.0],
+    [14.0, 39.0],
+  ];
+  const bananaStems = new THREE.InstancedMesh(bananaStemGeo, materials.bamboo, bananaCoords.length);
+  const bananaLeaves = new THREE.InstancedMesh(
+    bananaLeafGeo,
+    materials.palmFrond,
+    bananaCoords.length * 6,
+  );
+  let bananaLeafIdx = 0;
+  for (let bIdx = 0; bIdx < bananaCoords.length; bIdx++) {
+    const [bx, bz] = bananaCoords[bIdx];
     const by = getTerrainHeightAt(bx, bz);
-    const banana = new THREE.Group();
-    banana.position.set(bx, by, bz);
-    const stem = new THREE.Mesh(bananaStemGeo, materials.bamboo);
-    stem.position.y = 1.15;
-    banana.add(stem);
-    for (let l = 0; l < 6; l++) {
-      const leaf = new THREE.Mesh(bananaLeafGeo, materials.palmFrond);
-      leaf.position.y = 2.15;
-      leaf.rotation.y = (l / 6) * Math.PI * 2;
-      leaf.rotation.x = 0.85;
-      banana.add(leaf);
-    }
-    group.add(banana);
-    circleObstacles.push({ id: `banana_${bx}`, x: bx, z: bz, radius: 0.55 });
-  }
+    treeMatrixHelper.position.set(bx, by, bz);
+    treeMatrixHelper.rotation.set(0, 0, 0);
+    treeMatrixHelper.scale.setScalar(1);
+    treeMatrixHelper.updateMatrix();
 
-  // 3. Bamboo Forest Grove (InstancedMesh along western & southern trails)
-  const bambooCulmGeo = new THREE.CylinderGeometry(0.055, 0.07, 7.2, 6);
-  bambooCulmGeo.translate(0, 3.6, 0);
+    childMatrixHelper.position.set(0, 1.15, 0);
+    childMatrixHelper.rotation.set(0, 0, 0);
+    childMatrixHelper.scale.setScalar(1);
+    childMatrixHelper.updateMatrix();
+    combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+    bananaStems.setMatrixAt(bIdx, combinedMat);
+
+    for (let l = 0; l < 6; l++) {
+      childMatrixHelper.position.set(0, 2.15, 0);
+      childMatrixHelper.rotation.set(0.85, (l / 6) * Math.PI * 2, 0);
+      childMatrixHelper.scale.setScalar(1);
+      childMatrixHelper.updateMatrix();
+      combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+      bananaLeaves.setMatrixAt(bananaLeafIdx++, combinedMat);
+    }
+    circleObstacles.push({ id: `banana_${bx}_${bz}`, x: bx, z: bz, radius: 0.55 });
+  }
+  bananaStems.instanceMatrix.needsUpdate = true;
+  bananaLeaves.instanceMatrix.needsUpdate = true;
+  bananaStems.computeBoundingSphere();
+  bananaLeaves.computeBoundingSphere();
+  group.add(bananaStems, bananaLeaves);
+
+  // 3. Expanded Bamboo Forest Groves (InstancedMesh)
+  const bambooCulmGeo = new THREE.CylinderGeometry(0.055, 0.07, 7.6, 6);
+  bambooCulmGeo.translate(0, 3.8, 0);
   disposables.push(bambooCulmGeo);
 
-  const bambooCount = 120;
-  const bambooMesh = new THREE.InstancedMesh(bambooCulmGeo, materials.bamboo, bambooCount);
+  const bambooMat = materials.bamboo.clone();
+  attachWindSwayShader(bambooMat, materials.windUniforms, 0.055, 1.35, 0.25);
+  disposables.push(bambooMat);
+
+  const bambooCount = 190;
+  const bambooMesh = new THREE.InstancedMesh(bambooCulmGeo, bambooMat, bambooCount);
   const dummy = new THREE.Object3D();
   let bPlaced = 0;
 
-  for (let i = 0; i < 240 && bPlaced < bambooCount; i++) {
-    // Cluster around western bamboo forest (-32..-20, 12..32) & NE edge
-    const clusterA = i % 2 === 0;
-    const bx = clusterA ? -31 + (pseudoRand(i + 10) - 0.5) * 16 : -22 + (pseudoRand(i + 14) - 0.5) * 18;
-    const bz = clusterA ? 22 + (pseudoRand(i + 12) - 0.5) * 18 : -44 + (pseudoRand(i + 16) - 0.5) * 14;
+  for (let i = 0; i < 360 && bPlaced < bambooCount; i++) {
+    const zonePick = i % 3;
+    const bx =
+      zonePick === 0
+        ? -32 + (pseudoRand(i + 10) - 0.5) * 18
+        : zonePick === 1
+          ? -28 + (pseudoRand(i + 14) - 0.5) * 24
+          : -55 + (pseudoRand(i + 18) - 0.5) * 18;
+    const bz =
+      zonePick === 0
+        ? 22 + (pseudoRand(i + 12) - 0.5) * 18
+        : zonePick === 1
+          ? -52 + (pseudoRand(i + 16) - 0.5) * 16
+          : -24 + (pseudoRand(i + 20) - 0.5) * 18;
     if (nearLandmark(bx, bz)) continue;
     const by = getTerrainHeightAt(bx, bz);
     dummy.position.set(bx, by - 0.1, bz);
@@ -228,73 +299,133 @@ export function createFoliageAndTrees(
   bambooMesh.computeBoundingSphere();
   group.add(bambooMesh);
 
-  // 4. Haunted & Ancient Forest Canopy Trees + Mossy Boulders + Fallen Logs
-  const canopyTrunkGeo = new THREE.CylinderGeometry(0.32, 0.52, 7.5, 7);
-  canopyTrunkGeo.translate(0, 3.75, 0);
-  const canopyCrownGeo = new THREE.IcosahedronGeometry(2.35, 1);
+  // 4. Dense Tropical Forest Canopy Trees (InstancedMesh trunks, crowns, hanging vines & rocks)
+  const canopyTrunkGeo = new THREE.CylinderGeometry(0.34, 0.62, 8.2, 7);
+  canopyTrunkGeo.translate(0, 4.1, 0);
+  const canopyCrownGeo = new THREE.IcosahedronGeometry(2.55, 1);
+  const vineGeo = new THREE.CylinderGeometry(0.025, 0.035, 3.8, 5);
   const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
-  const logGeo = new THREE.CylinderGeometry(0.24, 0.3, 4.4, 7);
-  logGeo.rotateZ(Math.PI / 2);
-  disposables.push(canopyTrunkGeo, canopyCrownGeo, rockGeo, logGeo);
+  disposables.push(canopyTrunkGeo, canopyCrownGeo, vineGeo, rockGeo);
 
   const canopyPositions: Array<[number, number]> = [
     [-12.5, -56],
     [20.5, -58],
     [-10, -74],
     [18, -74],
+    [-54, -62],
+    [-74, -40],
+    [76, -34],
+    [74, -52],
+    [66, 48],
+    [62, 66],
   ];
-  for (let i = 0; i < 34; i++) {
-    const angle = (i / 34) * Math.PI * 2 + 0.15;
-    const dist = 54 + pseudoRand(i + 71) * 32;
+  for (let i = 0; i < 66; i++) {
+    const angle = (i / 66) * Math.PI * 2 + 0.15;
+    const dist = 58 + pseudoRand(i + 71) * 52;
     canopyPositions.push([Math.cos(angle) * dist, Math.sin(angle) * dist]);
   }
 
+  const validCanopies: Array<{ idx: number; x: number; z: number }> = [];
   for (let i = 0; i < canopyPositions.length; i++) {
     const [fx, fz] = canopyPositions[i];
-    if (nearLandmark(fx, fz)) continue;
-    const fy = getTerrainHeightAt(fx, fz);
-
-    const fTree = new THREE.Group();
-    fTree.position.set(fx, fy, fz);
-    fTree.rotation.y = pseudoRand(i + 91) * Math.PI * 2;
-    const trunk = new THREE.Mesh(canopyTrunkGeo, materials.palmTrunk);
-    fTree.add(trunk);
-
-    const c1 = new THREE.Mesh(canopyCrownGeo, materials.palmFrond);
-    c1.position.set(0, 7.7, 0);
-    c1.scale.set(1.25, 0.82, 1.25);
-    fTree.add(c1);
-
-    const c2 = new THREE.Mesh(canopyCrownGeo, materials.palmFrond);
-    c2.position.set(-1.35, 6.7, 0.85);
-    c2.scale.set(0.85, 0.7, 0.85);
-    fTree.add(c2);
-
-    const c3 = new THREE.Mesh(canopyCrownGeo, materials.palmFrond);
-    c3.position.set(1.25, 6.9, -0.75);
-    c3.scale.set(0.92, 0.75, 0.92);
-    fTree.add(c3);
-
-    group.add(fTree);
-    circleObstacles.push({ id: `forest_canopy_${i}`, x: fx, z: fz, radius: 0.65 });
+    if (!nearLandmark(fx, fz)) {
+      validCanopies.push({ idx: i, x: fx, z: fz });
+    }
   }
 
-  for (let r = 0; r < 18; r++) {
+  const canopyTrunks = new THREE.InstancedMesh(
+    canopyTrunkGeo,
+    materials.palmTrunk,
+    Math.max(1, validCanopies.length),
+  );
+  const canopyCrowns = new THREE.InstancedMesh(
+    canopyCrownGeo,
+    materials.palmFrond,
+    Math.max(1, validCanopies.length * 3),
+  );
+  const vineCountMax = validCanopies.filter((c) => c.idx % 3 === 0).length;
+  const canopyVines = new THREE.InstancedMesh(
+    vineGeo,
+    materials.bamboo,
+    Math.max(1, vineCountMax),
+  );
+
+  let cTrunkIdx = 0;
+  let cCrownIdx = 0;
+  let cVineIdx = 0;
+  for (let k = 0; k < validCanopies.length; k++) {
+    const { idx: origIdx, x: fx, z: fz } = validCanopies[k];
+    const fy = getTerrainHeightAt(fx, fz);
+
+    treeMatrixHelper.position.set(fx, fy, fz);
+    treeMatrixHelper.rotation.set(0, pseudoRand(origIdx + 91) * Math.PI * 2, 0);
+    treeMatrixHelper.scale.setScalar(0.92 + pseudoRand(origIdx + 97) * 0.36);
+    treeMatrixHelper.updateMatrix();
+    canopyTrunks.setMatrixAt(cTrunkIdx++, treeMatrixHelper.matrix);
+
+    childMatrixHelper.position.set(0, 8.3, 0);
+    childMatrixHelper.rotation.set(0, 0, 0);
+    childMatrixHelper.scale.set(1.3, 0.84, 1.3);
+    childMatrixHelper.updateMatrix();
+    combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+    canopyCrowns.setMatrixAt(cCrownIdx++, combinedMat);
+
+    childMatrixHelper.position.set(-1.45, 7.1, 0.9);
+    childMatrixHelper.scale.set(0.9, 0.72, 0.9);
+    childMatrixHelper.updateMatrix();
+    combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+    canopyCrowns.setMatrixAt(cCrownIdx++, combinedMat);
+
+    childMatrixHelper.position.set(1.35, 7.3, -0.8);
+    childMatrixHelper.scale.set(0.95, 0.76, 0.95);
+    childMatrixHelper.updateMatrix();
+    combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+    canopyCrowns.setMatrixAt(cCrownIdx++, combinedMat);
+
+    if (origIdx % 3 === 0) {
+      childMatrixHelper.position.set(1.2, 4.9, 0.4);
+      childMatrixHelper.scale.setScalar(1);
+      childMatrixHelper.updateMatrix();
+      combinedMat.multiplyMatrices(treeMatrixHelper.matrix, childMatrixHelper.matrix);
+      canopyVines.setMatrixAt(cVineIdx++, combinedMat);
+    }
+
+    circleObstacles.push({ id: `forest_canopy_${origIdx}`, x: fx, z: fz, radius: 0.7 });
+  }
+  canopyTrunks.count = cTrunkIdx;
+  canopyCrowns.count = cCrownIdx;
+  canopyVines.count = cVineIdx;
+  canopyTrunks.instanceMatrix.needsUpdate = true;
+  canopyCrowns.instanceMatrix.needsUpdate = true;
+  canopyVines.instanceMatrix.needsUpdate = true;
+  canopyTrunks.computeBoundingSphere();
+  canopyCrowns.computeBoundingSphere();
+  canopyVines.computeBoundingSphere();
+  group.add(canopyTrunks, canopyCrowns);
+  if (cVineIdx > 0) group.add(canopyVines);
+
+  const forestRocks = new THREE.InstancedMesh(rockGeo, materials.mossyStone, 28);
+  let rockPlaced = 0;
+  for (let r = 0; r < 28; r++) {
     const ang = pseudoRand(r + 801) * Math.PI * 2;
-    const dist = 22 + pseudoRand(r + 802) * 58;
+    const dist = 24 + pseudoRand(r + 802) * 80;
     const rx = Math.cos(ang) * dist;
     const rz = Math.sin(ang) * dist;
     if (nearLandmark(rx, rz)) continue;
     const ry = getTerrainHeightAt(rx, rz);
-    const rock = new THREE.Mesh(rockGeo, materials.mossyStone);
-    rock.position.set(rx, ry + 0.3, rz);
-    rock.rotation.set(r, r * 0.7, 0);
-    rock.scale.set(1.1, 0.68, 0.95);
-    group.add(rock);
+    dummy.position.set(rx, ry + 0.3, rz);
+    dummy.rotation.set(r, r * 0.7, 0);
+    dummy.scale.set(1.1, 0.68, 0.95);
+    dummy.updateMatrix();
+    forestRocks.setMatrixAt(rockPlaced++, dummy.matrix);
     circleObstacles.push({ id: `forest_rock_${r}`, x: rx, z: rz, radius: 0.95 });
   }
+  forestRocks.count = rockPlaced;
+  forestRocks.instanceMatrix.needsUpdate = true;
+  forestRocks.computeBoundingSphere();
+  if (rockPlaced > 0) group.add(forestRocks);
 
-  // 5. Instanced Multi-Blade Grass Clumps across countryside
+  // 5. Wind-Reactive Instanced Grass Clumps across the expanded countryside (GPU shader sway!)
   const clumpGeo = buildGrassClumpGeometry();
   const clumpMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -302,17 +433,18 @@ export function createFoliageAndTrees(
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
+  attachWindSwayShader(clumpMat, materials.windUniforms, 0.14, 2.55, 1.55);
   disposables.push(clumpGeo, clumpMat);
 
-  const tuftCount = 640;
+  const tuftCount = 1120;
   const tufts = new THREE.InstancedMesh(clumpGeo, clumpMat, tuftCount);
   const baseTint = new THREE.Color(0x283a1f);
   const tint = new THREE.Color();
 
   let placed = 0;
-  for (let i = 0; i < 1600 && placed < tuftCount; i++) {
+  for (let i = 0; i < 2800 && placed < tuftCount; i++) {
     const angle = pseudoRand(i * 3 + 1) * Math.PI * 2;
-    const dist = 4.2 + pseudoRand(i * 5 + 2) * 78;
+    const dist = 4.2 + pseudoRand(i * 5 + 2) * 102;
     const gx = Math.cos(angle) * dist;
     const gz = Math.sin(angle) * dist;
     if (nearLandmark(gx, gz)) continue;
@@ -324,7 +456,7 @@ export function createFoliageAndTrees(
       pseudoRand(i + 17) * Math.PI * 2,
       (pseudoRand(i + 23) - 0.5) * 0.18,
     );
-    const s = 0.8 + pseudoRand(i + 31) * 0.9;
+    const s = 0.8 + pseudoRand(i + 31) * 0.95;
     dummy.scale.set(s, s * (0.85 + pseudoRand(i + 37) * 0.55), s);
     dummy.updateMatrix();
     tufts.setMatrixAt(placed, dummy.matrix);
@@ -343,13 +475,13 @@ export function createFoliageAndTrees(
   tufts.computeBoundingSphere();
   group.add(tufts);
 
-  // 6. Ambient Fireflies hovering across village, rice paddies, and forest trails
-  const fireflyCount = 64;
+  // 6. Ambient Fireflies hovering across village, rice paddies, and forest trails (fade in dusk/night)
+  const fireflyCount = 84;
   const fireflyPositions = new Float32Array(fireflyCount * 3);
   const fireflyBase: Array<{ x: number; y: number; z: number; phase: number }> = [];
   for (let i = 0; i < fireflyCount; i++) {
-    const fx = (pseudoRand(i + 201) - 0.5) * 95;
-    const fz = (pseudoRand(i + 307) - 0.5) * 95;
+    const fx = (pseudoRand(i + 201) - 0.5) * 140;
+    const fz = (pseudoRand(i + 307) - 0.5) * 140;
     const fy = getTerrainHeightAt(fx, fz) + 0.75 + pseudoRand(i + 409) * 1.8;
     fireflyBase.push({ x: fx, y: fy, z: fz, phase: pseudoRand(i + 503) * Math.PI * 2 });
     fireflyPositions[i * 3] = fx;
@@ -370,21 +502,27 @@ export function createFoliageAndTrees(
     depthWrite: false,
   });
   disposables.push(fireflyGeo, fireflyMat);
-  group.add(new THREE.Points(fireflyGeo, fireflyMat));
+  const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
+  group.add(fireflies);
 
   scene.add(group);
 
   return {
     group,
     circleObstacles,
-    update: (elapsed: number) => {
-      for (let i = 0; i < fireflyCount; i++) {
-        const b = fireflyBase[i];
-        fireflyPositions[i * 3] = b.x + Math.sin(elapsed * 0.65 + b.phase) * 0.55;
-        fireflyPositions[i * 3 + 1] = b.y + Math.sin(elapsed * 1.25 + b.phase * 1.7) * 0.28;
-        fireflyPositions[i * 3 + 2] = b.z + Math.cos(elapsed * 0.58 + b.phase) * 0.55;
+    update: (elapsed: number, daylightFactor = 0) => {
+      const nightVis = Math.max(0.05, 1 - daylightFactor * 1.25);
+      fireflies.visible = nightVis > 0.08;
+      fireflyMat.opacity = 0.85 * nightVis;
+      if (fireflies.visible) {
+        for (let i = 0; i < fireflyCount; i++) {
+          const b = fireflyBase[i];
+          fireflyPositions[i * 3] = b.x + Math.sin(elapsed * 0.65 + b.phase) * 0.55;
+          fireflyPositions[i * 3 + 1] = b.y + Math.sin(elapsed * 1.25 + b.phase * 1.7) * 0.28;
+          fireflyPositions[i * 3 + 2] = b.z + Math.cos(elapsed * 0.58 + b.phase) * 0.55;
+        }
+        fireflyAttr.needsUpdate = true;
       }
-      fireflyAttr.needsUpdate = true;
     },
     dispose: () => {
       scene.remove(group);

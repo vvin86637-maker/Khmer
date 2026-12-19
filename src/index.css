@@ -15,12 +15,21 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
     background-color: #06080c;
     color: #e7e1d5;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  body[data-state='playing'] {
+    touch-action: none;
+    overscroll-behavior: none;
   }
 }
 

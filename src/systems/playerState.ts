@@ -13,6 +13,22 @@ export type FootstepSurface = 'dirt' | 'wood' | 'stone' | 'underground';
 
 export type ThreatLevel = 'calm' | 'uneasy' | 'danger' | 'chased';
 
+export interface PlayerInventory {
+  batteries: number;
+  medkits: number;
+  keys: string[];
+  documents: string[];
+}
+
+export function createInitialInventory(): PlayerInventory {
+  return {
+    batteries: 1,
+    medkits: 1,
+    keys: [],
+    documents: [],
+  };
+}
+
 export interface PlayerStatusSnapshot {
   health: number;
   maxHealth: number;
@@ -20,13 +36,26 @@ export interface PlayerStatusSnapshot {
   maxStamina: number;
   flashlightOn: boolean;
   flashlightBattery: number;
+  batteries: number;
+  medkits: number;
+  keyCount: number;
+  documentCount: number;
+  totalDocuments: number;
   cameraMode: CameraMode;
   movementMode: PlayerMovementMode;
   isCrouched: boolean;
   isGrounded: boolean;
   interactionId: string | null;
   interactionPrompt: string | null;
+  chapterIndex: number;
+  chapterTitle: string;
+  chapterTitleKm: string;
   objectiveText: string;
+  objectiveTextKm: string;
+  storyCompleted: boolean;
+  difficultyLabel: string;
+  clockLabel: string;
+  weatherLabel: string;
   threatLevel: ThreatLevel;
   dangerBearing: string | null;
   damageFlash: number; // 0..1
@@ -72,7 +101,9 @@ export const PLAYER_CONSTANTS = {
   staminaRegenPerSec: 16.5,
   staminaRegenDelay: 0.85,
   minSprintRecoveryStamina: 14,
-  batteryDrainPerSec: 0.14,
+  batteryDrainPerSec: 0.62,
+  batteryRestoreAmount: 45,
+  medkitHealAmount: 40,
   standingEyeHeight: 1.62,
   crouchedEyeHeight: 1.02,
   thirdPersonPivotStanding: 1.38,
@@ -287,19 +318,49 @@ export function stepFlashlightBattery(
   state: PlayerPhysicsState,
   flashlightOn: boolean,
   dt: number,
-): void {
+  drainMult = 1,
+): boolean {
   const safeDt = Math.min(Math.max(0, dt), 0.05);
-  if (flashlightOn) {
+  if (flashlightOn && state.flashlightBattery > 0) {
     state.flashlightBattery = Math.max(
-      5,
-      state.flashlightBattery - PLAYER_CONSTANTS.batteryDrainPerSec * safeDt,
+      0,
+      state.flashlightBattery - PLAYER_CONSTANTS.batteryDrainPerSec * drainMult * safeDt,
     );
-  } else {
-    state.flashlightBattery = Math.min(
-      100,
-      state.flashlightBattery + PLAYER_CONSTANTS.batteryDrainPerSec * 0.65 * safeDt,
-    );
+    return state.flashlightBattery <= 0;
   }
+  return false;
+}
+
+export function applyMedkitUse(
+  state: PlayerPhysicsState,
+  inventory: PlayerInventory,
+): { used: boolean; healed: number } {
+  if (inventory.medkits <= 0 || state.health <= 0 || state.health >= PLAYER_CONSTANTS.maxHealth) {
+    return { used: false, healed: 0 };
+  }
+  const before = state.health;
+  state.health = Math.min(
+    PLAYER_CONSTANTS.maxHealth,
+    state.health + PLAYER_CONSTANTS.medkitHealAmount,
+  );
+  inventory.medkits -= 1;
+  return { used: true, healed: Math.round(state.health - before) };
+}
+
+export function applyBatteryUse(
+  state: PlayerPhysicsState,
+  inventory: PlayerInventory,
+): { used: boolean; restored: number } {
+  if (inventory.batteries <= 0 || state.flashlightBattery >= 99.5) {
+    return { used: false, restored: 0 };
+  }
+  const before = state.flashlightBattery;
+  state.flashlightBattery = Math.min(
+    100,
+    state.flashlightBattery + PLAYER_CONSTANTS.batteryRestoreAmount,
+  );
+  inventory.batteries -= 1;
+  return { used: true, restored: Math.round(state.flashlightBattery - before) };
 }
 
 export function resolveMovementMode(

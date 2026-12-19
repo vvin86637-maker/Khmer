@@ -28,7 +28,6 @@ function buildTrailRibbon(
     const len = Math.hypot(tx, tz) || 1;
     tx /= len;
     tz /= len;
-    // Perpendicular horizontal vector
     const perpX = -tz;
     const perpZ = tx;
 
@@ -96,29 +95,43 @@ export function createVillagePathway(
   disposables.push(mainRoad.geometry);
   group.add(mainRoad.mesh);
 
-  // 2. Interconnected country trails linking all regions
+  // 2. Interconnected country trails linking all original & expanded regions
   const trailDefinitions: Array<{
     pts: Array<[number, number]>;
     width: number;
     mat: THREE.Material;
   }> = [
-    // Village hub NW to Buddhist Pagoda
-    { pts: sampleLinearPath(0, -14, -34, -31, 18), width: 1.45, mat: materials.pathway },
-    // Village hub North to Ancient Khmer Temple Ruins
+    // Village hub NW -> Weaver's House -> Buddhist Pagoda
+    { pts: sampleLinearPath(0, -14, -18.5, -18.5, 12), width: 1.4, mat: materials.pathway },
+    { pts: sampleLinearPath(-18.5, -18.5, -34, -31, 12), width: 1.4, mat: materials.pathway },
+    // Pagoda NW deep forest trail -> Ancient Jungle Temple (Prasat Prei)
+    { pts: sampleLinearPath(-38, -34, -62, -48, 16), width: 1.25, mat: materials.sandstone },
+    // Village hub NE -> Elder's House -> Upper River Bridge -> North Rice & Secret Hollow
+    { pts: sampleLinearPath(0, -14, 14.5, -18.5, 10), width: 1.35, mat: materials.pathway },
+    { pts: sampleLinearPath(14.5, -18.5, 18.8, -28, 8), width: 1.25, mat: materials.pathway },
+    { pts: sampleLinearPath(31.2, -28, 48, -32, 12), width: 1.2, mat: materials.pathway },
+    { pts: sampleLinearPath(48, -32, 68, -42, 14), width: 1.1, mat: materials.pathway },
+    // Village hub North -> Ancient Khmer Temple Ruins
     { pts: sampleLinearPath(0, -14, 4, -54, 22), width: 1.5, mat: materials.sandstone },
     // Secret forest trail: Pagoda rear -> Ancient Temple
     { pts: sampleLinearPath(-30, -39, -2, -57, 16), width: 1.05, mat: materials.pathway },
-    // Village West -> Abandoned House -> School
+    // Village West -> Abandoned House -> School -> Hidden Bamboo Cave
     { pts: sampleLinearPath(-1.5, 6, -46, 8, 22), width: 1.35, mat: materials.pathway },
+    { pts: sampleLinearPath(-44, 6, -48, -14, 12), width: 1.1, mat: materials.pathway },
     // Village East -> North Bridge approach -> Rice Fields
     { pts: sampleLinearPath(2.5, -2, 21.5, -2, 10), width: 1.3, mat: materials.pathway },
     { pts: sampleLinearPath(32.5, -2, 46, -8, 10), width: 1.2, mat: materials.pathway },
-    // Marketplace & South Bridge approach -> Lake & Rice Fields
+    { pts: sampleLinearPath(46, -8, 66, -14, 12), width: 1.1, mat: materials.pathway },
+    // Marketplace -> Fisherman's House & South Bridge -> Lake & Abandoned Hospital
     { pts: sampleLinearPath(1.5, 20, 25.5, 22, 14), width: 1.35, mat: materials.pathway },
+    { pts: sampleLinearPath(12, 23, 18.5, 36, 10), width: 1.2, mat: materials.pathway },
     { pts: sampleLinearPath(36.5, 22, 44, 14, 8), width: 1.15, mat: materials.pathway },
-    // South Entrance -> Mysterious Well -> Cave Mouth & Old Cemetery
+    { pts: sampleLinearPath(37, 22, 36, 40, 12), width: 1.35, mat: materials.pathway },
+    { pts: sampleLinearPath(36, 40, 46, 48, 10), width: 1.4, mat: materials.pathway },
+    // South Entrance -> Mysterious Well -> Cave Mouth & Expanded Old Cemetery
     { pts: sampleLinearPath(-1, 28, -19, 41, 12), width: 1.25, mat: materials.pathway },
     { pts: sampleLinearPath(-19, 41, -35, 45, 10), width: 1.2, mat: materials.pathway },
+    { pts: sampleLinearPath(-34, 45, -39, 54, 8), width: 1.15, mat: materials.pathway },
     { pts: sampleLinearPath(-19, 41, -25.5, 34.5, 8), width: 1.05, mat: materials.pathway },
   ];
 
@@ -160,6 +173,8 @@ export function createVillagePathway(
   const signposts: Array<{ x: number; z: number; yawA: number; yawB: number }> = [
     { x: -1.8, z: -12.5, yawA: -0.65, yawB: 0.05 }, // Pagoda NW vs Temple N
     { x: 2.2, z: 18.8, yawA: 1.55, yawB: -0.9 }, // Marketplace/Bridge E vs Well SW
+    { x: 37.8, z: 23.6, yawA: -0.7, yawB: 1.15 }, // Lake N vs Hospital S
+    { x: -42.5, z: -32.2, yawA: -0.5, yawB: 0.8 }, // Jungle Temple NW vs Pagoda
   ];
 
   for (let s = 0; s < signposts.length; s++) {

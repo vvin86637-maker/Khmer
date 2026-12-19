@@ -8,7 +8,7 @@ export interface EnvironmentalStorytellingHandle {
   group: THREE.Group;
   lights: THREE.PointLight[];
   circleObstacles: CircleObstacle[];
-  update: (elapsed: number) => void;
+  update: (elapsed: number, lanternFactor?: number) => void;
   dispose: () => void;
 }
 
@@ -270,18 +270,66 @@ export function createEnvironmentalStorytelling(
     circleObstacles.push({ id: 'temple_approach_brazier', x: bx, z: bz, radius: 0.55 });
   }
 
+  // 6. Secret Jungle Spirit Hollow (68, -42) north-east of the expanded Rice Fields
+  {
+    const hx = 68;
+    const hz = -42;
+    const hy = getTerrainHeightAt(hx, hz);
+    const hollow = new THREE.Group();
+    hollow.position.set(hx, hy, hz);
+
+    const altarPlinth = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.85, 1.05, 0.72, 8)),
+      materials.mossyStone,
+    );
+    altarPlinth.position.y = 0.36;
+    altarPlinth.castShadow = true;
+    hollow.add(altarPlinth);
+
+    const spiritOrb = new THREE.Mesh(
+      track(new THREE.OctahedronGeometry(0.28, 0)),
+      materials.crystalEmissive,
+    );
+    spiritOrb.position.y = 1.18;
+    hollow.add(spiritOrb);
+
+    const semaGeo = track(new THREE.BoxGeometry(0.45, 1.55, 0.22));
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      const sx = Math.cos(ang) * 4.1;
+      const sz = Math.sin(ang) * 4.1;
+      const stoneY = getTerrainHeightAt(hx + sx, hz + sz) - hy;
+      const sema = new THREE.Mesh(semaGeo, materials.sandstone);
+      sema.position.set(sx, stoneY + 0.72, sz);
+      sema.rotation.y = -ang + Math.PI / 2;
+      sema.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.08;
+      sema.castShadow = true;
+      hollow.add(sema);
+      circleObstacles.push({ id: `secret_hollow_sema_${i}`, x: hx + sx, z: hz + sz, radius: 0.4 });
+    }
+
+    const hollowGlow = new THREE.PointLight(WORLD_PALETTE.crystalGlowHex, 4.6, 18, 1.45);
+    hollowGlow.position.y = 1.4;
+    hollow.add(hollowGlow);
+    lights.push(hollowGlow);
+
+    group.add(hollow);
+    circleObstacles.push({ id: 'secret_hollow_altar', x: hx, z: hz, radius: 1.05 });
+  }
+
   scene.add(group);
 
   return {
     group,
     lights,
     circleObstacles,
-    update: (elapsed: number) => {
+    update: (elapsed: number, lanternFactor = 1) => {
       for (let i = 0; i < lanternMeshes.length; i++) {
         lanternMeshes[i].rotation.z = Math.sin(elapsed * 1.8 + i * 1.3) * 0.05;
       }
       for (let i = 0; i < lights.length; i++) {
-        const base = i === lights.length - 1 ? 4.2 : 3.5;
+        const isBeaconOrHollow = i >= lights.length - 2;
+        const base = isBeaconOrHollow ? 4.3 : 3.5 * lanternFactor;
         lights[i].intensity = base + Math.sin(elapsed * 6.1 + i * 2.1) * 0.3;
       }
     },

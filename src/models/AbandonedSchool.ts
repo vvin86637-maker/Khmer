@@ -9,7 +9,8 @@ export interface AbandonedSchoolHandle {
   circleObstacles: CircleObstacle[];
   aabbObstacles: AabbObstacle[];
   walkableZones: WalkableZone[];
-  update: (elapsed: number) => void;
+  setStorageDoorUnlocked: (unlocked: boolean) => void;
+  update: (elapsed: number, lightFlickerMult?: number, lanternFactor?: number, dt?: number) => void;
   dispose: () => void;
 }
 
@@ -74,18 +75,28 @@ export function createAbandonedSchool(
 
   // Front wall (+X) with two open classroom doorways & a locked storage room door at south end
   const frontSegGeo = track(new THREE.BoxGeometry(0.2, 3.1, 2.2));
-  for (const fz of [-6.8, -1.2, 6.4]) {
+  for (const fz of [-6.8, -1.2]) {
     const seg = new THREE.Mesh(frontSegGeo, materials.schoolPlaster);
     seg.position.set(1.85, 1.9, fz);
     group.add(seg);
   }
-  // Locked storage room door (z = 4.4..7.9)
+  const southCornerSeg = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.2, 3.1, 1.8)),
+    materials.schoolPlaster,
+  );
+  southCornerSeg.position.set(1.85, 1.9, 7.0);
+  group.add(southCornerSeg);
+
+  // Unlockable storage room door on hinge (z = 4.5..5.9)
+  const storageDoorHinge = new THREE.Group();
+  storageDoorHinge.position.set(1.85, 1.48, 4.55);
   const lockedDoor = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.12, 2.2, 1.15)),
+    track(new THREE.BoxGeometry(0.12, 2.2, 1.35)),
     materials.shutterSlats,
   );
-  lockedDoor.position.set(1.85, 1.48, 5.4);
-  group.add(lockedDoor);
+  lockedDoor.position.set(0, 0, 0.68);
+  storageDoorHinge.add(lockedDoor);
+  group.add(storageDoorHinge);
 
   // Veranda colonnade pillars along +X walkway
   const colGeo = track(new THREE.BoxGeometry(0.28, 3.1, 0.28));
@@ -97,7 +108,7 @@ export function createAbandonedSchool(
     circleObstacles.push({ id: `school_col_${cz}`, x: sx + 3.35, z: sz + cz, radius: 0.24 });
   }
 
-  // Pitched clay-tile school roof
+  // Pitched clay-tile school roof & traditional bell-cupola belfry on center ridge
   for (const side of [-1, 1]) {
     const r = new THREE.Mesh(
       track(new THREE.BoxGeometry(4.8, 0.14, 17.2)),
@@ -108,14 +119,35 @@ export function createAbandonedSchool(
     r.castShadow = true;
     group.add(r);
   }
+  const belfryBase = new THREE.Mesh(
+    track(new THREE.BoxGeometry(1.15, 0.9, 1.15)),
+    materials.schoolPlaster,
+  );
+  belfryBase.position.set(0, 5.45, 0);
+  group.add(belfryBase);
+  const belfryRoof = new THREE.Mesh(
+    track(new THREE.ConeGeometry(0.95, 1.05, 4)),
+    materials.shrineRoofTile,
+  );
+  belfryRoof.position.set(0, 6.4, 0);
+  belfryRoof.rotation.y = Math.PI / 4;
+  group.add(belfryRoof);
 
-  // 2. Classroom Interiors: Chalkboards, Wooden Desks & School Books
+  // 2. Classroom Interiors: Chalkboards, Wooden Desks, Teacher Lectern & School Books
   const boardGeo = track(new THREE.BoxGeometry(0.08, 1.2, 2.8));
   for (const bz of [-4.0, 2.2]) {
     const board = new THREE.Mesh(boardGeo, materials.chalkboard);
     board.position.set(-3.14, 2.0, bz);
     group.add(board);
   }
+
+  const lectern = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.75, 0.92, 1.0)),
+    materials.teakPlanks,
+  );
+  lectern.position.set(-2.25, 0.84, 2.2);
+  group.add(lectern);
+  circleObstacles.push({ id: 'school_lectern', x: sx - 2.25, z: sz + 2.2, radius: 0.52 });
 
   const deskGeo = track(new THREE.BoxGeometry(0.85, 0.68, 1.2));
   const bookGeo = track(new THREE.BoxGeometry(0.26, 0.05, 0.19));
@@ -138,13 +170,23 @@ export function createAbandonedSchool(
   scatteredBook.rotation.y = 0.4;
   group.add(scatteredBook);
 
-  // Exterior wall collision (prevent clipping through back & partition walls)
+  // Exterior & storage partition collision (door AABB clears when unlocked)
+  const storageDoorBox: AabbObstacle = {
+    id: 'school_storage_door_lock',
+    minX: sx + 1.65,
+    maxX: sx + 2.08,
+    minZ: sz + 4.4,
+    maxZ: sz + 6.1,
+  };
   aabbObstacles.push(
     { id: 'school_back_wall', minX: sx - 3.5, maxX: sx - 3.1, minZ: sz - 8.1, maxZ: sz + 8.1 },
-    { id: 'school_storage_lock', minX: sx - 3.2, maxX: sx + 2.0, minZ: sz + 4.3, maxZ: sz + 8.0 },
+    { id: 'school_storage_north_wall', minX: sx - 3.2, maxX: sx + 2.0, minZ: sz + 4.25, maxZ: sz + 4.55 },
+    { id: 'school_storage_south_wall', minX: sx - 3.2, maxX: sx + 2.0, minZ: sz + 7.7, maxZ: sz + 8.05 },
+    { id: 'school_storage_corner_wall', minX: sx + 1.65, maxX: sx + 2.08, minZ: sz + 6.1, maxZ: sz + 7.9 },
+    storageDoorBox,
   );
 
-  // 3. Abandoned Playground & Notice Board (+X courtyard)
+  // 3. Abandoned Playground, Notice Board & Flagpole Pedestal (+X courtyard)
   const swingGroup = new THREE.Group();
   swingGroup.position.set(9.5, 0, -4.5);
   const poleGeo = track(new THREE.CylinderGeometry(0.05, 0.06, 2.7, 6));
@@ -168,7 +210,22 @@ export function createAbandonedSchool(
   group.add(swingGroup);
   circleObstacles.push({ id: 'playground_swings', x: sx + 9.5, z: sz - 4.5, radius: 1.5 });
 
-  // Old Wooden Notice Board & Flagpole
+  // Courtyard stone flagpole pedestal
+  const flagPedestal = new THREE.Mesh(
+    track(new THREE.BoxGeometry(1.1, 0.45, 1.1)),
+    materials.sandstone,
+  );
+  flagPedestal.position.set(6.8, 0.22, -0.5);
+  group.add(flagPedestal);
+  const flagPole = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.04, 0.055, 5.2, 8)),
+    materials.rustedIron,
+  );
+  flagPole.position.set(6.8, 2.95, -0.5);
+  group.add(flagPole);
+  circleObstacles.push({ id: 'school_flagpole', x: sx + 6.8, z: sz - 0.5, radius: 0.65 });
+
+  // Old Wooden Notice Board
   const noticePost = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.14, 1.8, 0.14)),
     materials.darkStiltTimber,
@@ -190,14 +247,30 @@ export function createAbandonedSchool(
 
   scene.add(group);
 
+  let targetDoorAngle = 0;
+
   return {
     group,
     lights,
     circleObstacles,
     aabbObstacles,
     walkableZones,
-    update: (elapsed: number) => {
-      classroomLight.intensity = 3.6 + Math.sin(elapsed * 8.2) * 0.35;
+    setStorageDoorUnlocked: (unlocked: boolean) => {
+      targetDoorAngle = unlocked ? -1.45 : 0;
+      if (unlocked) {
+        storageDoorBox.minX = -999;
+        storageDoorBox.maxX = -999;
+      } else {
+        storageDoorBox.minX = sx + 1.65;
+        storageDoorBox.maxX = sx + 2.08;
+      }
+    },
+    update: (elapsed: number, lightFlickerMult = 1, lanternFactor = 1, dt = 0.016) => {
+      const safeDt = Math.min(Math.max(0, dt), 0.05);
+      classroomLight.intensity =
+        (3.6 + Math.sin(elapsed * 8.2) * 0.35) * lightFlickerMult * lanternFactor;
+      const alpha = 1 - Math.exp(-9 * safeDt);
+      storageDoorHinge.rotation.y += (targetDoorAngle - storageDoorHinge.rotation.y) * alpha;
     },
     dispose: () => {
       scene.remove(group);

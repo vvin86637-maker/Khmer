@@ -20,6 +20,7 @@ export interface CameraRigInput {
   horizontalSpeed: number;
   isGrounded: boolean;
   isUnderground: boolean;
+  isRoofedInterior?: boolean;
   targetDistance: number;
   mode: CameraMode;
   collisionWorld: CollisionWorld;
@@ -159,18 +160,39 @@ export class ThirdPersonCameraRig {
       boxes,
       circles,
       isUnderground: input.isUnderground,
+      isRoofedInterior: input.isRoofedInterior,
       floorY: input.floorY,
       minDistance: 0.68,
     });
 
     // Pull in fast when colliding, ease back smoothly when unobstructed
-    const distLambda = resolved.distance < this.currentDistance ? 24 : 9;
+    const distLambda = resolved.distance < this.currentDistance ? 22 : 9;
     this.currentDistance = smoothToward(this.currentDistance, resolved.distance, distLambda, dt);
 
-    const posLambda = resolved.collided ? 22 : 14;
-    this.camX = smoothToward(this.camX, resolved.x, posLambda, dt);
-    this.camY = smoothToward(this.camY, resolved.y, posLambda, dt);
-    this.camZ = smoothToward(this.camZ, resolved.z, posLambda, dt);
+    const posLambda = 18;
+    const nextCamX = smoothToward(this.camX, resolved.x, posLambda, dt);
+    const nextCamY = smoothToward(this.camY, resolved.y, posLambda, dt);
+    const nextCamZ = smoothToward(this.camZ, resolved.z, posLambda, dt);
+
+    // Final post-smoothing obstruction guard so sweeping the camera never cuts through wall corners
+    const safety = resolveThirdPersonCameraPosition({
+      pivotX: this.pivotX,
+      pivotY: this.pivotY,
+      pivotZ: this.pivotZ,
+      desiredX: nextCamX,
+      desiredY: nextCamY,
+      desiredZ: nextCamZ,
+      boxes,
+      circles,
+      isUnderground: input.isUnderground,
+      isRoofedInterior: input.isRoofedInterior,
+      floorY: input.floorY,
+      minDistance: 0.62,
+    });
+
+    this.camX = safety.collided ? safety.x : nextCamX;
+    this.camY = safety.collided ? safety.y : nextCamY;
+    this.camZ = safety.collided ? safety.z : nextCamZ;
 
     camera.position.set(this.camX, this.camY, this.camZ);
 

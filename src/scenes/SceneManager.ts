@@ -4,22 +4,32 @@ import { GhostVisualPool } from '../characters/GhostVisualModels';
 import { type InspectOutcome, PlayerController } from '../characters/PlayerController';
 import type { InputManager } from '../gameplay/InputManager';
 import { PROJECT_MANIFEST } from '../resources/projectManifest';
+import type { AtmosphereSnapshot, TimeCycleMode, WeatherMode } from '../systems/atmosphereMath';
+import { computeAtmosphereSnapshot } from '../systems/atmosphereMath';
+import { getDifficultyTuning } from '../systems/DifficultyConfig';
 import type { GameScreenState } from '../systems/GameStateMachine';
-import { GHOST_PROFILES, GhostDirector } from '../systems/GhostAI';
+import { GHOST_PROFILES, GhostDirector, type GhostWorldEnvironment } from '../systems/GhostAI';
 import { HorrorEventDirector } from '../systems/HorrorEventDirector';
 import type { CameraMode, PlayerStatusSnapshot } from '../systems/playerState';
+import { QuestSystem } from '../systems/QuestSystem';
 import { applyRendererQuality, createConfiguredRenderer } from '../systems/RendererConfig';
+import { loadGameFromStorage, saveGameToStorage } from '../systems/SaveManager';
 import type { GameSettings } from '../systems/SettingsManager';
 import { SoundEventBus } from '../systems/SoundEventBus';
 import type { GameOverSummary } from '../ui/GameOverModal';
 import { HauntedVillageScene } from './HauntedVillageScene';
 import { MainMenuTourScene } from './MainMenuTourScene';
 
+export interface ScareCaptionPayload {
+  en: string;
+  km: string;
+}
+
 export interface EngineCallbacks {
   onZoneChange: (zone: string, compass: string) => void;
   onPlayerStatusChange: (status: PlayerStatusSnapshot) => void;
   onInspectMessage: (message: InspectOutcome | null) => void;
-  onScareCaption: (caption: string | null) => void;
+  onScareCaption: (caption: ScareCaptionPayload | null) => void;
   onGameOver: (summary: GameOverSummary) => void;
   onPauseRequest: () => void;
   onMuteToggleRequest: () => void;
@@ -33,6 +43,7 @@ export class SceneManager {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly world: HauntedVillageScene;
   private readonly menuTour = new MainMenuTourScene();
+  private readonly quest = new QuestSystem();
   private readonly player: PlayerController;
   private readonly ghostDirector: GhostDirector;
   private readonly ghostVisuals: GhostVisualPool;
@@ -47,10 +58,17 @@ export class SceneManager {
   private hitstopTimer = 0;
   private frameId = 0;
   private disposed = false;
+  private skipNextTitleReset = false;
   private lastReportedZone = '';
   private lastReportedCompass = '';
   private lastStatusKey = '';
+  private currentAtmosphere: AtmosphereSnapshot = computeAtmosphereSnapshot(0, 'auto', 'auto');
+  private timeOverride: TimeCycleMode | null = null;
+  private weatherOverride: WeatherMode | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private boundWindowResize: (() => void) | null = null;
+  private boundContextLost: ((e: Event) => void) | null = null;
+  private readonly ghostWorldEnv: GhostWorldEnvironment;
 
   constructor(
     private readonly container: HTMLElement,
@@ -60,15 +78,24 @@ export class SceneManager {
     private readonly callbacks: EngineCallbacks,
   ) {
     this.settings = initialSettings;
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const t = params.get('time');
+      if (t === 'auto' || t === 'night' || t === 'dawn' || t === 'day' || t === 'dusk') {
+        this.timeOverride = t;
+      }
+      const w = params.get('weather');
+      if (w === 'auto' || w === 'clear' || w === 'rain' || w === 'storm') {
+        this.weatherOverride = w;
+      }
+    }
 
-    // 1. Pre-create temporary scene placeholder before renderer setup, then attach RoomEnvironment
     const tempScene = new THREE.Scene();
     const setup = createConfiguredRenderer(container, tempScene, initialSettings.graphicsQuality);
     this.renderer = setup.renderer;
     this.isSoftwareGl = setup.isSoftwareGl;
     this.disposeEnv = setup.disposeEnvironment;
 
-    // 2. Build the full Haunted Khmer Village 3D world and copy environment map
     this.world = new HauntedVillageScene(
       setup.maxAnisotropy,
       initialSettings.fogDensity,
@@ -78,19 +105,27 @@ export class SceneManager {
     this.world.scene.environment = tempScene.environment;
     this.world.scene.environmentIntensity = tempScene.environmentIntensity;
 
-    // 3. Camera, Player, Ghost AI & Folklore Visuals
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(64, width / height, 0.12, 240);
     this.camera.userData.collisionWorld = this.world.collisionWorld;
-    this.player = new PlayerController(this.world.scene);
+    this.player = new PlayerController(this.world.scene, this.quest);
     this.player.setPreferredCameraDistance(initialSettings.cameraDistance);
+    this.player.setDifficultyTuning(getDifficultyTuning(initialSettings.difficulty));
 
     this.ghostDirector = new GhostDirector(
       initialSettings.difficulty,
       initialSettings.graphicsQuality,
     );
     this.ghostVisuals = new GhostVisualPool(this.world.scene);
+    this.ghostWorldEnv = {
+      boxes: this.world.collisionWorld.boxes,
+      circles: this.world.collisionWorld.circles,
+      undergroundBoxes: this.world.collisionWorld.undergroundBoxes,
+      undergroundCircles: this.world.collisionWorld.undergroundCircles,
+      walkableZones: this.world.collisionWorld.walkableZones,
+      playableRadius: PROJECT_MANIFEST.worldPlayableRadius,
+    };
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.world.scene, this.camera);
@@ -111,11 +146,17 @@ export class SceneManager {
     const presets: Record<string, { x: number; z: number; yaw: number; floorY?: number }> = {
       pagoda: { x: -24, z: -29, yaw: 1.25 },
       temple: { x: 4, z: -42, yaw: 0 },
+      jungle_temple: { x: -51.5, z: -48, yaw: 1.52 },
       bridge: { x: 18, z: -2, yaw: -Math.PI / 2 },
+      bridge_upper: { x: 16, z: -28, yaw: -Math.PI / 2 },
       rice: { x: 42, z: -4, yaw: -1.1 },
       school: { x: -34, z: 8, yaw: Math.PI / 2 },
+      hospital: { x: 48, z: 42, yaw: Math.PI },
+      weaver: { x: -18.5, z: -11, yaw: 0 },
+      hollow: { x: 61, z: -38, yaw: -0.95 },
       well: { x: -13.5, z: 43.0, yaw: 1.38 },
       cave: { x: -26, z: 21, yaw: 0, floorY: -4.2 },
+      west_cave: { x: -45, z: -22.5, yaw: 0.4, floorY: -4.2 },
     };
     const preset = presets[spawnKey];
     if (preset) {
@@ -124,26 +165,18 @@ export class SceneManager {
   }
 
   private emitStatusIfChanged(force = false): void {
-    const snap = this.player.getHudSnapshot();
-    const key = [
-      snap.health,
-      snap.stamina,
-      snap.flashlightOn ? 1 : 0,
-      snap.flashlightBattery,
-      snap.cameraMode,
-      snap.movementMode,
-      snap.isCrouched ? 1 : 0,
-      snap.isGrounded ? 1 : 0,
-      snap.interactionId ?? '',
-      snap.objectiveText,
-      snap.threatLevel,
-      snap.dangerBearing ?? '',
-      snap.damageFlash > 0 ? Math.round(snap.damageFlash * 10) : 0,
-    ].join('|');
-
+    const weatherLabel =
+      this.currentAtmosphere.weather === 'thunderstorm'
+        ? 'Storm'
+        : this.currentAtmosphere.weather === 'light_rain'
+          ? 'Rain'
+          : 'Clear';
+    const key = this.player.getHudSignature(this.currentAtmosphere.clockLabel, weatherLabel);
     if (force || key !== this.lastStatusKey) {
       this.lastStatusKey = key;
-      this.callbacks.onPlayerStatusChange(snap);
+      this.callbacks.onPlayerStatusChange(
+        this.player.getHudSnapshot(this.currentAtmosphere.clockLabel, weatherLabel),
+      );
     }
   }
 
@@ -154,8 +187,19 @@ export class SceneManager {
     this.player.setVisible(state !== 'title');
     this.ghostVisuals.setAllVisible(state !== 'title');
 
-    if (state === 'playing' && (prev === 'title' || prev === 'gameover')) {
-      this.resetGameplayRun();
+    if (state === 'title') {
+      this.player.setFlashlight(false);
+      this.world.setUndergroundMode(false);
+      this.world.updateStreaming(-2, 10, false);
+      this.menuTour.applyMenuCamera(this.camera, this.elapsed);
+      this.renderer.render(this.world.scene, this.camera);
+    } else if (state === 'playing' && (prev === 'title' || prev === 'gameover')) {
+      if (this.skipNextTitleReset) {
+        this.skipNextTitleReset = false;
+        this.emitStatusIfChanged(true);
+      } else {
+        this.resetGameplayRun();
+      }
     } else if (state === 'playing') {
       this.emitStatusIfChanged(true);
     }
@@ -171,6 +215,9 @@ export class SceneManager {
     this.soundBus.clear();
     this.horrorEvents.reset();
     this.ghostDirector.reset();
+    this.quest.reset();
+    this.world.resetInteractiveProps();
+    this.world.pickups.reset();
     this.player.reset();
     this.applyUrlSpawnIfPresent();
     this.player.syncCamera(this.camera, 0.016, this.elapsed);
@@ -187,16 +234,61 @@ export class SceneManager {
     this.callbacks.onZoneChange(zone, compass);
   }
 
+  public saveCurrentGame(): boolean {
+    if (this.player.health <= 0) return false;
+    const data = this.player.exportSaveData(this.runElapsedSec, this.settings.difficulty);
+    return saveGameToStorage(data);
+  }
+
+  public loadSavedRun(): boolean {
+    const data = loadGameFromStorage();
+    if (!data) return false;
+
+    this.runElapsedSec = data.runElapsedSec;
+    this.hitstopTimer = 0;
+    this.soundBus.clear();
+    this.horrorEvents.reset();
+    this.ghostDirector.reset();
+    this.ghostDirector.setDifficulty(data.difficulty);
+    this.player.setDifficultyTuning(getDifficultyTuning(data.difficulty));
+    this.player.applySaveData(data, this.world);
+    this.player.syncCamera(this.camera, 0.016, this.elapsed);
+    this.world.setUndergroundMode(this.player.isUnderground);
+    this.audio.setUnderground(this.player.isUnderground);
+    this.world.updateStreaming(this.player.x, this.player.z, this.player.isUnderground);
+    this.callbacks.onInspectMessage({
+      title: 'Progress Restored',
+      body: `Resumed in ${data.zoneLabel}.`,
+      bodyKm: 'បានបន្តការលេងពីកំណត់ត្រាចុងក្រោយ។',
+    });
+    this.callbacks.onScareCaption(null);
+    this.emitStatusIfChanged(true);
+    const zone = this.player.getCurrentZoneLabel();
+    const compass = this.player.getCompassBearing();
+    this.lastReportedZone = zone;
+    this.lastReportedCompass = compass;
+    this.callbacks.onZoneChange(zone, compass);
+    this.skipNextTitleReset = true;
+    return true;
+  }
+
   public restartScene(): void {
     this.resetGameplayRun();
   }
 
   public toggleFlashlight(): boolean {
     const next = !this.player.flashlightOn;
-    this.player.setFlashlight(next, this.soundBus, this.elapsed);
+    const active = this.player.setFlashlight(next, this.soundBus, this.elapsed);
     this.audio.playFlashlightClick();
+    if (next && !active) {
+      this.callbacks.onInspectMessage({
+        title: 'Lantern Battery Empty',
+        body: 'Battery depleted (0%). Press [2] or tap Bat to replace the battery.',
+        bodyKm: 'ថ្មពិលអស់ហើយ (0%)! ចុច [2] ដើម្បីប្រើថ្មបម្រុង។',
+      });
+    }
     this.emitStatusIfChanged(true);
-    return next;
+    return active;
   }
 
   public toggleCameraMode(): CameraMode {
@@ -206,16 +298,35 @@ export class SceneManager {
     return next;
   }
 
-  public triggerInteract(): void {
-    const outcome = this.player.tryInteract(this.audio, this.soundBus, this.elapsed);
+  public useMedkit(): void {
+    const outcome = this.player.useMedkit(this.audio);
     if (outcome) {
       this.callbacks.onInspectMessage(outcome);
       this.emitStatusIfChanged(true);
     }
   }
 
+  public useBattery(): void {
+    const outcome = this.player.useBattery(this.audio);
+    if (outcome) {
+      this.callbacks.onInspectMessage(outcome);
+      this.emitStatusIfChanged(true);
+    }
+  }
+
+  public triggerInteract(): void {
+    const outcome = this.player.tryInteract(this.audio, this.world, this.soundBus, this.elapsed);
+    if (outcome) {
+      this.callbacks.onInspectMessage(outcome);
+      this.emitStatusIfChanged(true);
+      this.saveCurrentGame();
+    }
+  }
+
   public applySettings(next: GameSettings): void {
     this.settings = next;
+    this.timeOverride = null;
+    this.weatherOverride = null;
     applyRendererQuality(
       this.renderer,
       this.isSoftwareGl,
@@ -226,8 +337,10 @@ export class SceneManager {
     this.world.setFogDensity(next.fogDensity);
     this.player.setPreferredCameraDistance(next.cameraDistance);
     this.ghostDirector.setDifficulty(next.difficulty);
+    this.player.setDifficultyTuning(getDifficultyTuning(next.difficulty));
     this.ghostDirector.setQuality(next.graphicsQuality);
     this.audio.setVolume(next.audioVolume, next.muted);
+    this.emitStatusIfChanged();
   }
 
   public getRendererCanvas(): HTMLCanvasElement {
@@ -248,15 +361,17 @@ export class SceneManager {
       this.resizeObserver = new ResizeObserver(updateSize);
       this.resizeObserver.observe(this.container);
     } else {
+      this.boundWindowResize = updateSize;
       window.addEventListener('resize', updateSize);
     }
   }
 
   private setupContextLossHandling(): void {
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    this.boundContextLost = (e: Event) => {
       e.preventDefault();
       this.callbacks.onWebglError('WebGL rendering context was interrupted.');
-    });
+    };
+    this.renderer.domElement.addEventListener('webglcontextlost', this.boundContextLost);
   }
 
   private afterDraw(cb: () => void): void {
@@ -286,7 +401,26 @@ export class SceneManager {
 
     if (this.screenState !== 'paused' && this.screenState !== 'exited') {
       this.elapsed += dt;
-      this.world.update(this.elapsed);
+      const effTime = this.timeOverride ?? this.settings.timeCycleMode;
+      const effWeather = this.weatherOverride ?? this.settings.weatherMode;
+      const focusX = this.screenState === 'title' ? 0 : this.player.x;
+      const focusZ = this.screenState === 'title' ? 0 : this.player.z;
+      this.currentAtmosphere = this.world.update(
+        this.elapsed,
+        dt,
+        this.player.x,
+        this.player.y,
+        this.player.z,
+        effTime,
+        effWeather,
+        focusX,
+        focusZ,
+      );
+      this.audio.setWeatherAudio(
+        this.currentAtmosphere.rainIntensity,
+        this.currentAtmosphere.lightningFlash,
+        this.player.isUnderground,
+      );
     }
 
     if (this.screenState === 'title') {
@@ -317,54 +451,71 @@ export class SceneManager {
       if (frame.interactPressed) {
         this.triggerInteract();
       }
+      if (frame.useMedkitPressed) {
+        this.useMedkit();
+      }
+      if (frame.useBatteryPressed) {
+        this.useBattery();
+      }
 
-      // Sim hitstop pauses world movement briefly on heavy ghost strike while camera shake renders
       if (this.hitstopTimer > 0) {
         this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
-        this.player.tickEffectsAndRecovery(dt, this.ghostDirector.getDifficulty());
+        this.player.tickEffectsAndRecovery(dt, this.ghostDirector.getDifficulty(), this.elapsed);
         this.player.syncCamera(this.camera, dt, this.elapsed);
         this.emitStatusIfChanged();
       } else {
         this.runElapsedSec += dt;
 
-        this.player.update(
+        const playerUpdateOut = this.player.update(
           dt,
           frame,
           this.settings.lookSensitivity,
           this.world.collisionWorld,
+          this.world.pickups,
           this.audio,
           this.soundBus,
           this.elapsed,
         );
+        if (playerUpdateOut.flashlightAutoShutOff) {
+          this.audio.playFlashlightClick();
+          this.callbacks.onInspectMessage({
+            title: 'Lantern Battery Empty',
+            body: 'Your lantern died! Press [2] or tap Bat to load a spare battery.',
+            bodyKm: 'ថ្មពិលអស់ហើយ! ចុច [2] ដើម្បីប្រើថ្មបម្រុង។',
+          });
+        }
 
         const ghostTick = this.ghostDirector.update(
           dt,
           this.elapsed,
           this.player.getTargetContext(),
           this.soundBus,
-          {
-            boxes: this.world.collisionWorld.boxes,
-            circles: this.world.collisionWorld.circles,
-            undergroundBoxes: this.world.collisionWorld.undergroundBoxes,
-            undergroundCircles: this.world.collisionWorld.undergroundCircles,
-            walkableZones: this.world.collisionWorld.walkableZones,
-            playableRadius: PROJECT_MANIFEST.worldPlayableRadius,
-          },
+          this.ghostWorldEnv,
         );
 
         this.player.setThreatTelemetry(ghostTick.threatLevel, ghostTick.dangerBearing);
 
         for (let t = 0; t < ghostTick.audioTriggers.length; t++) {
           const trig = ghostTick.audioTriggers[t];
-          this.audio.playGhostCue(trig.cue, trig.distance);
+          this.audio.playGhostCue(trig.cue, trig.distance, trig.ghostId);
+          if (trig.cue === 'spawn' && trig.distance <= 34) {
+            const prof = GHOST_PROFILES[trig.ghostId];
+            this.callbacks.onScareCaption({
+              en: prof.spawnCaptionEn,
+              km: prof.spawnCaptionKm,
+            });
+          }
         }
 
         if (ghostTick.damageDealt > 0) {
           this.hitstopTimer = 0.045;
           const defeated = this.player.applyDamage(ghostTick.damageDealt);
           if (defeated) {
-            const killerName = ghostTick.attackedBy
-              ? GHOST_PROFILES[ghostTick.attackedBy].nameEnglish
+            const killerProfile = ghostTick.attackedBy
+              ? GHOST_PROFILES[ghostTick.attackedBy]
+              : null;
+            const killerName = killerProfile
+              ? `${killerProfile.nameEnglish} (${killerProfile.nameKhmer})`
               : 'the Spirits';
             this.audio.playGameOverSting();
             this.callbacks.onGameOver({
@@ -376,7 +527,7 @@ export class SceneManager {
           }
         }
 
-        this.player.tickEffectsAndRecovery(dt, this.ghostDirector.getDifficulty());
+        this.player.tickEffectsAndRecovery(dt, this.ghostDirector.getDifficulty(), this.elapsed);
         this.ghostVisuals.update(dt, this.ghostDirector.ghosts, this.elapsed);
 
         const scare = this.horrorEvents.update(
@@ -389,7 +540,20 @@ export class SceneManager {
         );
         if (scare) {
           this.audio.playScareEventCue(scare.kind);
-          this.callbacks.onScareCaption(scare.caption);
+          this.callbacks.onScareCaption({ en: scare.caption, km: scare.captionKm });
+          if (scare.triggersDoorSlam) {
+            this.world.triggerDoorSlamEvent();
+          }
+          if (scare.triggersObjectFall) {
+            this.world.triggerObjectFallEvent();
+          }
+          if (scare.triggersLightFlicker) {
+            this.world.triggerLightFlicker(2.8);
+            this.player.triggerLightFlickerFx();
+          }
+          if (scare.triggersJumpScare) {
+            this.player.triggerJumpScareJolt();
+          }
           if (scare.showSilhouette) {
             this.ghostVisuals.spawnDistantApparition(
               scare.spawnX,
@@ -433,11 +597,20 @@ export class SceneManager {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.resizeObserver?.disconnect();
+    if (this.boundWindowResize) {
+      window.removeEventListener('resize', this.boundWindowResize);
+      this.boundWindowResize = null;
+    }
+    if (this.boundContextLost) {
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.boundContextLost);
+      this.boundContextLost = null;
+    }
     this.input.detach();
     this.ghostVisuals.dispose();
     this.player.dispose(this.world.scene);
     this.world.dispose();
     this.disposeEnv();
+    this.renderer.renderLists.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

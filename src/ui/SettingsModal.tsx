@@ -21,6 +21,7 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
     { value: 'easy', label: 'EASY' },
     { value: 'normal', label: 'NORMAL' },
     { value: 'hard', label: 'HARD' },
+    { value: 'nightmare', label: 'NIGHTMARE' },
   ];
 
   const qualityOptions: Array<{ value: GraphicsQuality; label: string }> = [
@@ -33,6 +34,21 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
     { value: 'auto', label: 'Auto' },
     { value: 'desktop', label: 'Desktop' },
     { value: 'touch', label: 'Touch' },
+  ];
+
+  const timeOptions: Array<{ value: GameSettings['timeCycleMode']; label: string }> = [
+    { value: 'auto', label: 'Cycle' },
+    { value: 'night', label: 'Night' },
+    { value: 'dawn', label: 'Dawn' },
+    { value: 'day', label: 'Day' },
+    { value: 'dusk', label: 'Dusk' },
+  ];
+
+  const weatherOptions: Array<{ value: GameSettings['weatherMode']; label: string }> = [
+    { value: 'auto', label: 'Auto' },
+    { value: 'clear', label: 'Clear' },
+    { value: 'rain', label: 'Rain' },
+    { value: 'storm', label: 'Storm' },
   ];
 
   return (
@@ -66,15 +82,17 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
             <span className="block text-xs font-medium tracking-wide text-[#a29b8e]">
               Difficulty
             </span>
-            <div className="mt-2 grid grid-cols-3 gap-1.5 border border-[#ede6d8]/10 bg-[#06080d] p-1">
+            <div className="mt-2 grid grid-cols-2 gap-1.5 border border-[#ede6d8]/10 bg-[#06080d] p-1 sm:grid-cols-4">
               {difficultyOptions.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => update('difficulty', opt.value)}
-                  className={`cursor-pointer py-2 text-xs font-medium transition-colors ${
+                  className={`cursor-pointer py-2 text-[11px] font-medium transition-colors ${
                     settings.difficulty === opt.value
-                      ? 'border border-[#d8bc84]/50 bg-[#261d14] text-[#f2ece0]'
+                      ? opt.value === 'nightmare'
+                        ? 'border border-[#c94a38]/70 bg-[#2a0f0e] text-[#ffd8d1]'
+                        : 'border border-[#d8bc84]/50 bg-[#261d14] text-[#f2ece0]'
                       : 'text-[#a29b8e] hover:text-[#ede6d8]'
                   }`}
                 >
@@ -97,6 +115,52 @@ export function SettingsModal({ settings, onChange, onClose }: SettingsModalProp
                   onClick={() => update('graphicsQuality', opt.value)}
                   className={`cursor-pointer py-2 text-xs font-medium transition-colors ${
                     settings.graphicsQuality === opt.value
+                      ? 'border border-[#d8bc84]/50 bg-[#261d14] text-[#f2ece0]'
+                      : 'text-[#a29b8e] hover:text-[#ede6d8]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Time of Day */}
+          <div>
+            <span className="block text-xs font-medium tracking-wide text-[#a29b8e]">
+              Time of Day
+            </span>
+            <div className="mt-2 grid grid-cols-5 gap-1 border border-[#ede6d8]/10 bg-[#06080d] p-1">
+              {timeOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update('timeCycleMode', opt.value)}
+                  className={`cursor-pointer py-1.5 text-[11px] font-medium transition-colors ${
+                    settings.timeCycleMode === opt.value
+                      ? 'border border-[#d8bc84]/50 bg-[#261d14] text-[#f2ece0]'
+                      : 'text-[#a29b8e] hover:text-[#ede6d8]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Weather */}
+          <div>
+            <span className="block text-xs font-medium tracking-wide text-[#a29b8e]">
+              Weather
+            </span>
+            <div className="mt-2 grid grid-cols-4 gap-1 border border-[#ede6d8]/10 bg-[#06080d] p-1">
+              {weatherOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update('weatherMode', opt.value)}
+                  className={`cursor-pointer py-1.5 text-[11px] font-medium transition-colors ${
+                    settings.weatherMode === opt.value
                       ? 'border border-[#d8bc84]/50 bg-[#261d14] text-[#f2ece0]'
                       : 'text-[#a29b8e] hover:text-[#ede6d8]'
                   }`}

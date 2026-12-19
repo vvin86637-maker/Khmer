@@ -53,6 +53,16 @@ const WORLD_INTERACTABLES: readonly WorldInteractable[] = [
     underground: false,
   },
   {
+    id: 'weaver_loom_note',
+    label: "Inspect Weaver's Loom",
+    inspectNote:
+      'Half-woven crimson silk hangs torn across the loom frame alongside an overturned rice basket.',
+    x: PROJECT_MANIFEST.landmarks.weaverHouse.x,
+    z: PROJECT_MANIFEST.landmarks.weaverHouse.z - 0.8,
+    radius: 2.9,
+    underground: false,
+  },
+  {
     id: 'pagoda_bell',
     label: 'Inspect Pagoda Bell',
     inspectNote:
@@ -70,6 +80,26 @@ const WORLD_INTERACTABLES: readonly WorldInteractable[] = [
     x: PROJECT_MANIFEST.landmarks.school.x - 1.6,
     z: PROJECT_MANIFEST.landmarks.school.z - 3.2,
     radius: 3.5,
+    underground: false,
+  },
+  {
+    id: 'school_storage_door',
+    label: 'Unlock School Storage Door',
+    inspectNote:
+      'A heavy padlock seals the south storage room. Brass marks frame the keyhole.',
+    x: PROJECT_MANIFEST.landmarks.school.x + 2.2,
+    z: PROJECT_MANIFEST.landmarks.school.z + 5.2,
+    radius: 2.6,
+    underground: false,
+  },
+  {
+    id: 'hospital_ward_log',
+    label: 'Check Evacuation Log',
+    inspectNote:
+      'Rusted beds sit empty beneath flickering lights. The final ledger entry ends mid-sentence during a storm.',
+    x: PROJECT_MANIFEST.landmarks.hospital.x,
+    z: PROJECT_MANIFEST.landmarks.hospital.z + 0.5,
+    radius: 3.4,
     underground: false,
   },
   {
@@ -91,6 +121,36 @@ const WORLD_INTERACTABLES: readonly WorldInteractable[] = [
     z: PROJECT_MANIFEST.landmarks.templeRuins.z + 2.2,
     radius: 3.6,
     underground: false,
+  },
+  {
+    id: 'jungle_temple_altar',
+    label: 'Examine Prasat Prei Shrine',
+    inspectNote:
+      'Strangler roots split the jungle sanctum. Offerings of carved stone mark an old forest guardian pact.',
+    x: PROJECT_MANIFEST.landmarks.jungleTemple.x - 1.4,
+    z: PROJECT_MANIFEST.landmarks.jungleTemple.z,
+    radius: 3.6,
+    underground: false,
+  },
+  {
+    id: 'secret_hollow_shrine',
+    label: 'Inspect Spirit Hollow Altar',
+    inspectNote:
+      'Ancient sema boundary stones circle a glowing forest orb untouched by villagers for generations.',
+    x: PROJECT_MANIFEST.landmarks.secretHollow.x,
+    z: PROJECT_MANIFEST.landmarks.secretHollow.z,
+    radius: 3.4,
+    underground: false,
+  },
+  {
+    id: 'underground_naga_altar',
+    label: 'Examine Naga Vault Relic',
+    inspectNote:
+      'Hidden deep beneath the bamboo gorge, a smugglers tunnel links this forgotten Naga chamber to the main cave.',
+    x: -45.0,
+    z: -24.5,
+    radius: 3.2,
+    underground: true,
   },
   {
     id: 'underground_crystal_pedestal',

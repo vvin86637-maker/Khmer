@@ -1,4 +1,4 @@
-export type DifficultyLevel = 'easy' | 'normal' | 'hard';
+export type DifficultyLevel = 'easy' | 'normal' | 'hard' | 'nightmare';
 
 export interface DifficultyTuning {
   level: DifficultyLevel;
@@ -12,6 +12,7 @@ export interface DifficultyTuning {
   calmRegenRate: number; // HP/sec when calm outdoors
   calmRegenCap: number;
   calmRegenDelaySec: number;
+  batteryDrainMult: number;
 }
 
 const DIFFICULTY_PRESETS: Record<DifficultyLevel, DifficultyTuning> = {
@@ -27,6 +28,7 @@ const DIFFICULTY_PRESETS: Record<DifficultyLevel, DifficultyTuning> = {
     calmRegenRate: 2.2,
     calmRegenCap: 100,
     calmRegenDelaySec: 8.0,
+    batteryDrainMult: 0.7,
   },
   normal: {
     level: 'normal',
@@ -40,6 +42,7 @@ const DIFFICULTY_PRESETS: Record<DifficultyLevel, DifficultyTuning> = {
     calmRegenRate: 1.1,
     calmRegenCap: 75,
     calmRegenDelaySec: 15.0,
+    batteryDrainMult: 1.0,
   },
   hard: {
     level: 'hard',
@@ -53,11 +56,26 @@ const DIFFICULTY_PRESETS: Record<DifficultyLevel, DifficultyTuning> = {
     calmRegenRate: 0,
     calmRegenCap: 0,
     calmRegenDelaySec: 999,
+    batteryDrainMult: 1.2,
+  },
+  nightmare: {
+    level: 'nightmare',
+    label: 'Nightmare',
+    speedMult: 1.28,
+    detectionRangeMult: 1.45,
+    hearingRangeMult: 1.5,
+    damageMult: 1.75,
+    searchDurationMult: 1.55,
+    attackCooldownMult: 0.68,
+    calmRegenRate: 0,
+    calmRegenCap: 0,
+    calmRegenDelaySec: 999,
+    batteryDrainMult: 1.38,
   },
 };
 
 export function normalizeDifficulty(raw: unknown, fallback: DifficultyLevel = 'normal'): DifficultyLevel {
-  if (raw === 'easy' || raw === 'normal' || raw === 'hard') return raw;
+  if (raw === 'easy' || raw === 'normal' || raw === 'hard' || raw === 'nightmare') return raw;
   return fallback;
 }
 

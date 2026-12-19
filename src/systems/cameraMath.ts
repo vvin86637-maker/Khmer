@@ -102,6 +102,7 @@ export interface CameraCollisionInput {
   boxes: readonly AabbObstacle[];
   circles: readonly CircleObstacle[];
   isUnderground: boolean;
+  isRoofedInterior?: boolean;
   floorY: number;
   minDistance?: number;
 }
@@ -182,6 +183,12 @@ export function resolveThirdPersonCameraPosition(input: CameraCollisionInput): C
     if (cy < minAllowedY) {
       cy = minAllowedY;
       collided = true;
+    } else if (input.isRoofedInterior) {
+      const ceilingMaxY = floorY + 2.48;
+      if (cy > ceilingMaxY) {
+        cy = ceilingMaxY;
+        collided = true;
+      }
     }
   }
 

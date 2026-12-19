@@ -7,6 +7,8 @@ export interface InputFrame {
   crouchToggle: boolean;
   jumpPressed: boolean;
   interactPressed: boolean;
+  useMedkitPressed: boolean;
+  useBatteryPressed: boolean;
   toggleCameraMode: boolean;
   cameraZoomDelta: number;
   toggleFlashlight: boolean;
@@ -26,9 +28,12 @@ export class InputManager {
   private queuedTouchCrouchToggle = false;
   private queuedTouchJump = false;
   private queuedTouchInteract = false;
+  private queuedTouchUseMedkit = false;
+  private queuedTouchUseBattery = false;
   private isDragging = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private lastTouchEndMs = 0;
   private active = false;
   private canvasEl: HTMLElement | null = null;
 
@@ -75,6 +80,10 @@ export class InputManager {
       this.lookAccumX += e.movementX;
       this.lookAccumY += e.movementY;
     } else if (this.isDragging) {
+      if (e.buttons === 0) {
+        this.isDragging = false;
+        return;
+      }
       this.lookAccumX += (e.clientX - this.lastPointerX) * 1.35;
       this.lookAccumY += (e.clientY - this.lastPointerY) * 1.35;
       this.lastPointerX = e.clientX;
@@ -88,6 +97,39 @@ export class InputManager {
     this.wheelZoomAccum += Math.sign(e.deltaY) * 0.28;
   };
 
+  private onTouchMoveGuard = (e: TouchEvent) => {
+    if (!this.active) return;
+    if (e.touches.length > 1) {
+      e.preventDefault();
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (!target || !target.closest('.overflow-y-auto')) {
+      e.preventDefault();
+    }
+  };
+
+  private onTouchEndGuard = (e: TouchEvent) => {
+    if (!this.active) return;
+    const now = performance.now();
+    if (now - this.lastTouchEndMs < 300) {
+      e.preventDefault();
+    }
+    this.lastTouchEndMs = now;
+  };
+
+  private onGestureStart = (e: Event) => {
+    if (this.active) {
+      e.preventDefault();
+    }
+  };
+
+  private onContextMenu = (e: MouseEvent) => {
+    if (this.active) {
+      e.preventDefault();
+    }
+  };
+
   public attach(canvasEl: HTMLElement): void {
     this.canvasEl = canvasEl;
     window.addEventListener('keydown', this.onKeyDown);
@@ -98,6 +140,10 @@ export class InputManager {
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('mousemove', this.onMouseMove);
     canvasEl.addEventListener('wheel', this.onWheel, { passive: true });
+    document.addEventListener('touchmove', this.onTouchMoveGuard, { passive: false });
+    document.addEventListener('touchend', this.onTouchEndGuard, { passive: false });
+    document.addEventListener('gesturestart', this.onGestureStart);
+    canvasEl.addEventListener('contextmenu', this.onContextMenu);
   }
 
   public detach(): void {
@@ -109,6 +155,10 @@ export class InputManager {
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('mousemove', this.onMouseMove);
     this.canvasEl?.removeEventListener('wheel', this.onWheel);
+    document.removeEventListener('touchmove', this.onTouchMoveGuard);
+    document.removeEventListener('touchend', this.onTouchEndGuard);
+    document.removeEventListener('gesturestart', this.onGestureStart);
+    this.canvasEl?.removeEventListener('contextmenu', this.onContextMenu);
     this.canvasEl = null;
   }
 
@@ -127,6 +177,8 @@ export class InputManager {
     this.queuedTouchCrouchToggle = false;
     this.queuedTouchJump = false;
     this.queuedTouchInteract = false;
+    this.queuedTouchUseMedkit = false;
+    this.queuedTouchUseBattery = false;
     this.lookAccumX = 0;
     this.lookAccumY = 0;
     this.wheelZoomAccum = 0;
@@ -158,6 +210,14 @@ export class InputManager {
     this.queuedTouchInteract = true;
   }
 
+  public queueTouchUseMedkit(): void {
+    this.queuedTouchUseMedkit = true;
+  }
+
+  public queueTouchUseBattery(): void {
+    this.queuedTouchUseBattery = true;
+  }
+
   public consumeFrame(): InputFrame {
     const kbForward =
       (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
@@ -182,6 +242,8 @@ export class InputManager {
         this.queuedTouchCrouchToggle,
       jumpPressed: this.justPressed.has('Space') || this.queuedTouchJump,
       interactPressed: this.justPressed.has('KeyE') || this.queuedTouchInteract,
+      useMedkitPressed: this.justPressed.has('Digit1') || this.queuedTouchUseMedkit,
+      useBatteryPressed: this.justPressed.has('Digit2') || this.queuedTouchUseBattery,
       toggleCameraMode: this.justPressed.has('KeyV'),
       cameraZoomDelta: this.wheelZoomAccum,
       toggleFlashlight: this.justPressed.has('KeyF'),
@@ -193,6 +255,8 @@ export class InputManager {
     this.queuedTouchCrouchToggle = false;
     this.queuedTouchJump = false;
     this.queuedTouchInteract = false;
+    this.queuedTouchUseMedkit = false;
+    this.queuedTouchUseBattery = false;
     this.lookAccumX = 0;
     this.lookAccumY = 0;
     this.wheelZoomAccum = 0;

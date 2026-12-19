@@ -3,6 +3,7 @@ import {
   type GraphicsQuality,
   normalizeGraphicsQuality,
 } from '../android/androidConfig';
+import type { TimeCycleMode, WeatherMode } from './atmosphereMath';
 import { type DifficultyLevel, normalizeDifficulty } from './DifficultyConfig';
 
 export type ControlMode = 'auto' | 'desktop' | 'touch';
@@ -16,6 +17,8 @@ export interface GameSettings {
   cameraDistance: number; // 2.4..5.2
   fogDensity: number; // 0.012..0.042
   controlMode: ControlMode;
+  timeCycleMode: TimeCycleMode;
+  weatherMode: WeatherMode;
 }
 
 const STORAGE_KEY = 'haunted_khmer_village_settings_v2';
@@ -31,6 +34,8 @@ export function getDefaultSettings(): GameSettings {
     cameraDistance: 3.4,
     fogDensity: 0.022,
     controlMode: 'auto',
+    timeCycleMode: 'auto',
+    weatherMode: 'auto',
   };
 }
 
@@ -46,6 +51,23 @@ export function sanitizeSettings(raw: Partial<GameSettings>): GameSettings {
       ? raw.controlMode
       : defaults.controlMode;
 
+  const validTimeMode: TimeCycleMode =
+    raw.timeCycleMode === 'auto' ||
+    raw.timeCycleMode === 'night' ||
+    raw.timeCycleMode === 'dawn' ||
+    raw.timeCycleMode === 'day' ||
+    raw.timeCycleMode === 'dusk'
+      ? raw.timeCycleMode
+      : defaults.timeCycleMode;
+
+  const validWeatherMode: WeatherMode =
+    raw.weatherMode === 'auto' ||
+    raw.weatherMode === 'clear' ||
+    raw.weatherMode === 'rain' ||
+    raw.weatherMode === 'storm'
+      ? raw.weatherMode
+      : defaults.weatherMode;
+
   const clamp = (n: unknown, min: number, max: number, fallback: number) => {
     if (typeof n !== 'number' || !Number.isFinite(n)) return fallback;
     return Math.max(min, Math.min(max, n));
@@ -60,6 +82,8 @@ export function sanitizeSettings(raw: Partial<GameSettings>): GameSettings {
     cameraDistance: clamp(raw.cameraDistance, 2.4, 5.2, defaults.cameraDistance),
     fogDensity: clamp(raw.fogDensity, 0.012, 0.042, defaults.fogDensity),
     controlMode: validControl,
+    timeCycleMode: validTimeMode,
+    weatherMode: validWeatherMode,
   };
 }
 

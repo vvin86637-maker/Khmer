@@ -24,7 +24,7 @@ test('autostart query parameter parses cleanly', () => {
 test('sanitizeSettings clamps out-of-range numeric inputs and migrates legacy presets', () => {
   const clean = sanitizeSettings({
     graphicsQuality: 'ultra' as never,
-    difficulty: 'nightmare' as never,
+    difficulty: 'impossible' as never,
     audioVolume: 9.5,
     lookSensitivity: -2,
     cameraDistance: 12,
@@ -39,6 +39,9 @@ test('sanitizeSettings clamps out-of-range numeric inputs and migrates legacy pr
   assert.equal(clean.controlMode, 'auto');
   assert.equal(clean.graphicsQuality, 'medium');
   assert.equal(clean.difficulty, 'normal');
+
+  const nightmareDiff = sanitizeSettings({ difficulty: 'nightmare' });
+  assert.equal(nightmareDiff.difficulty, 'nightmare');
 
   const hardDiff = sanitizeSettings({ difficulty: 'hard' });
   assert.equal(hardDiff.difficulty, 'hard');

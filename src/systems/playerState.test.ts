@@ -168,6 +168,26 @@ test('third-person camera collision pulls in before clipping wall AABB and clamp
 
   assert.equal(hitCeiling.collided, true);
   assert.ok(hitCeiling.y <= -4.2 + 2.43, `Expected cave camera <= ceiling, got ${hitCeiling.y}`);
+
+  const hitRoofedInterior = resolveThirdPersonCameraPosition({
+    pivotX: 48,
+    pivotY: 1.8,
+    pivotZ: 54,
+    desiredX: 48,
+    desiredY: 3.4,
+    desiredZ: 56.5,
+    boxes: [],
+    circles: [],
+    isUnderground: false,
+    isRoofedInterior: true,
+    floorY: 0.38,
+  });
+
+  assert.equal(hitRoofedInterior.collided, true);
+  assert.ok(
+    hitRoofedInterior.y <= 0.38 + 2.49,
+    `Expected interior camera clamped below roof ceiling, got ${hitRoofedInterior.y}`,
+  );
 });
 
 test('interactable registry isolates surface and underground clues properly', () => {

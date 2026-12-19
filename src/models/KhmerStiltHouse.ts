@@ -12,7 +12,10 @@ export interface KhmerHouseHandle {
   circleObstacles: CircleObstacle[];
   aabbObstacles: AabbObstacle[];
   walkableZones: WalkableZone[];
-  update: (elapsed: number) => void;
+  triggerDoorSlam: () => void;
+  triggerJarFall: () => void;
+  resetProps: () => void;
+  update: (elapsed: number, lightFlickerMult?: number, dt?: number) => void;
   dispose: () => void;
 }
 
@@ -152,12 +155,15 @@ export function createKhmerStiltHouse(
   lintel.position.set(0, stiltH + 0.14 + wallH - 0.34, frontZ);
   group.add(lintel);
 
-  // Open ajar wooden door swung inward
+  // Open ajar wooden door on hinge pivot for supernatural open/slam events
+  const doorHinge = new THREE.Group();
+  doorHinge.position.set(-0.78, stiltH + 1.13, frontZ);
   const doorGeo = track(new THREE.BoxGeometry(0.92, 1.98, 0.08));
   const door = new THREE.Mesh(doorGeo, materials.shutterSlats);
-  door.position.set(-0.78, stiltH + 1.13, frontZ - 0.46);
-  door.rotation.y = 1.25;
-  group.add(door);
+  door.position.set(0.46, 0, 0);
+  doorHinge.rotation.y = 1.25;
+  doorHinge.add(door);
+  group.add(doorHinge);
 
   // Interior environmental storytelling props (woven mat, low wooden table, photo frame, torn letter)
   const matGeo = track(new THREE.BoxGeometry(2.4, 0.03, 1.9));
@@ -334,6 +340,7 @@ export function createKhmerStiltHouse(
     [-1.45, porchZ + 0.65, 1.0],
     [-2.05, porchZ + 0.35, 0.82],
   ];
+  const jars: THREE.Mesh[] = [];
   for (const [jx, jz, scale] of jarOffsets) {
     const jar = new THREE.Mesh(jarGeo, materials.clayJar);
     jar.position.set(jx, 0, jz);
@@ -341,6 +348,7 @@ export function createKhmerStiltHouse(
     jar.castShadow = true;
     jar.receiveShadow = true;
     group.add(jar);
+    jars.push(jar);
 
     circleObstacles.push({
       id: `clay_jar_${jx}`,
@@ -352,6 +360,10 @@ export function createKhmerStiltHouse(
 
   scene.add(group);
 
+  let doorSlamTimer = 0;
+  let jarFallTimer = 0;
+  let jarToppled = false;
+
   return {
     group,
     lanternLight,
@@ -360,11 +372,55 @@ export function createKhmerStiltHouse(
     circleObstacles,
     aabbObstacles,
     walkableZones,
-    update: (elapsed: number) => {
+    triggerDoorSlam: () => {
+      doorSlamTimer = 2.6;
+    },
+    triggerJarFall: () => {
+      jarFallTimer = 1.4;
+      jarToppled = true;
+    },
+    resetProps: () => {
+      doorSlamTimer = 0;
+      jarFallTimer = 0;
+      jarToppled = false;
+      doorHinge.rotation.y = 1.25;
+      if (jars[1]) {
+        jars[1].rotation.set(0, 0, 0);
+        jars[1].position.y = 0;
+      }
+    },
+    update: (elapsed: number, lightFlickerMult = 1, dt = 0.016) => {
+      const safeDt = Math.min(Math.max(0, dt), 0.05);
       lanternGroup.rotation.z = Math.sin(elapsed * 1.6) * 0.045;
       lanternLight.intensity =
-        6.5 + Math.sin(elapsed * 7.3) * 0.42 + Math.sin(elapsed * 13.7) * 0.22;
-      interiorGlow.intensity = 3.2 + Math.sin(elapsed * 4.1 + 1.2) * 0.3;
+        (6.5 + Math.sin(elapsed * 7.3) * 0.42 + Math.sin(elapsed * 13.7) * 0.22) *
+        lightFlickerMult;
+      interiorGlow.intensity =
+        (3.2 + Math.sin(elapsed * 4.1 + 1.2) * 0.3) * lightFlickerMult;
+
+      if (doorSlamTimer > 0) {
+        doorSlamTimer = Math.max(0, doorSlamTimer - safeDt);
+        const phase = 2.6 - doorSlamTimer;
+        if (phase < 0.35) {
+          doorHinge.rotation.y = THREE.MathUtils.lerp(1.25, 0.02, phase / 0.35);
+        } else if (phase < 1.1) {
+          doorHinge.rotation.y = 0.02 + Math.sin((phase - 0.35) * 18) * 0.05;
+        } else {
+          doorHinge.rotation.y = THREE.MathUtils.lerp(0.02, 1.38, (phase - 1.1) / 1.5);
+        }
+      }
+
+      if (jars[1]) {
+        if (jarFallTimer > 0) {
+          jarFallTimer = Math.max(0, jarFallTimer - safeDt);
+          const fallT = Math.min(1, (1.4 - jarFallTimer) / 0.45);
+          jars[1].rotation.z = THREE.MathUtils.lerp(0, 1.32, fallT);
+          jars[1].position.y = THREE.MathUtils.lerp(0, 0.26, fallT);
+        } else if (!jarToppled) {
+          jars[1].rotation.z = 0;
+          jars[1].position.y = 0;
+        }
+      }
     },
     dispose: () => {
       scene.remove(group);

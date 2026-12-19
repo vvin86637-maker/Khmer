@@ -15,7 +15,12 @@ export type GhostTypeId =
   | 'white_woman'
   | 'forest_shadow'
   | 'temple_guardian'
-  | 'underground_entity';
+  | 'underground_entity'
+  | 'female_ghost'
+  | 'shadow_monster'
+  | 'forest_spirit'
+  | 'haunted_monk'
+  | 'cemetery_ghost';
 
 export type GhostAIState =
   | 'IDLE'
@@ -29,10 +34,28 @@ export type GhostAIState =
   | 'RETURN'
   | 'COOLDOWN';
 
+export type GhostBehaviorArchetype =
+  | 'house_wanderer'
+  | 'darkness_stalker'
+  | 'tree_ambusher'
+  | 'pagoda_haunt'
+  | 'cemetery_guard'
+  | 'tunnel_hunter'
+  | 'lakeside_specter'
+  | 'temple_warden';
+
+export type GhostSpawnMode = 'domain' | 'darkness_stalker' | 'underground';
+
 export interface GhostProfile {
   id: GhostTypeId;
   nameEnglish: string;
   nameKhmer: string;
+  behaviorArchetype: GhostBehaviorArchetype;
+  spawnMode: GhostSpawnMode;
+  spawnTriggerRadius: number;
+  despawnRadius: number;
+  territoryRadius: number;
+  spawnCooldownSec: number;
   isUnderground: boolean;
   canCrossWater: boolean;
   radius: number;
@@ -52,6 +75,8 @@ export interface GhostProfile {
   chaseMemorySec: number;
   searchDurationSec: number;
   canSupernaturalBlink: boolean;
+  spawnCaptionEn: string;
+  spawnCaptionKm: string;
   patrolPoints: ReadonlyArray<{ x: number; z: number }>;
   homeCenter: { x: number; z: number };
 }
@@ -61,6 +86,12 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     id: 'village_ghost',
     nameEnglish: 'The Village Ghost',
     nameKhmer: 'ខ្មោចអ្នកភូមិ',
+    behaviorArchetype: 'house_wanderer',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 48,
+    despawnRadius: 62,
+    territoryRadius: 42,
+    spawnCooldownSec: 12,
     isUnderground: false,
     canCrossWater: false,
     radius: 0.45,
@@ -79,7 +110,9 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     attackCooldownSec: 2.8,
     chaseMemorySec: 4.5,
     searchDurationSec: 4.5,
-    canSupernaturalBlink: false,
+    canSupernaturalBlink: true,
+    spawnCaptionEn: 'A cold draft rises across the empty village lane...',
+    spawnCaptionKm: 'ខ្យល់ត្រជាក់បក់កាត់ផ្លូវភូមិស្ងាត់...',
     homeCenter: { x: 2, z: 4 },
     patrolPoints: [
       { x: 9.5, z: 7.5 },
@@ -90,10 +123,218 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
       { x: 8.5, z: 21.0 },
     ],
   },
+  female_ghost: {
+    id: 'female_ghost',
+    nameEnglish: 'Female Ghost',
+    nameKhmer: 'ខ្មោចស្រីផ្ទះបាក់បែក',
+    behaviorArchetype: 'house_wanderer',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 48,
+    despawnRadius: 64,
+    territoryRadius: 40,
+    spawnCooldownSec: 14,
+    isUnderground: false,
+    canCrossWater: false,
+    radius: 0.41,
+    patrolSpeed: 1.55,
+    investigateSpeed: 2.38,
+    chaseSpeed: 4.48,
+    retreatSpeed: 3.9,
+    visionRange: 18.0,
+    fovRadians: 2.2,
+    flashlightSensitivity: 1.15,
+    flashlightRecoilThresholdSec: 0,
+    attackRange: 1.72,
+    attackWindupSec: 0.35,
+    attackDurationSec: 0.64,
+    attackDamage: 24,
+    attackCooldownSec: 2.75,
+    chaseMemorySec: 4.6,
+    searchDurationSec: 4.4,
+    canSupernaturalBlink: true,
+    spawnCaptionEn: 'Soft weeping echoes from the abandoned wooden houses...',
+    spawnCaptionKm: 'ឮសំឡេងយំស្រាលៗចេញពីផ្ទះឈើបាក់បែក...',
+    homeCenter: { x: -2, z: 2 },
+    patrolPoints: [
+      { x: -15.5, z: 9.8 },
+      { x: -8.5, z: 3.5 },
+      { x: 2.0, z: -1.5 },
+      { x: 8.5, z: -2.0 },
+      { x: 9.2, z: 9.5 },
+      { x: -9.5, z: 9.0 },
+    ],
+  },
+  shadow_monster: {
+    id: 'shadow_monster',
+    nameEnglish: 'Shadow Monster',
+    nameKhmer: 'អារក្សស្រមោលងងឹត',
+    behaviorArchetype: 'darkness_stalker',
+    spawnMode: 'darkness_stalker',
+    spawnTriggerRadius: 28,
+    despawnRadius: 44,
+    territoryRadius: 90,
+    spawnCooldownSec: 22,
+    isUnderground: false,
+    canCrossWater: false,
+    radius: 0.48,
+    patrolSpeed: 1.38, // slow stalking approach in darkness
+    investigateSpeed: 2.95,
+    chaseSpeed: 5.18, // rapid ambush burst
+    retreatSpeed: 5.0,
+    visionRange: 20.5,
+    fovRadians: 2.55,
+    flashlightSensitivity: 2.1,
+    flashlightRecoilThresholdSec: 1.45, // dissolves back to darkness under direct flashlight glare
+    attackRange: 1.85,
+    attackWindupSec: 0.3,
+    attackDurationSec: 0.58,
+    attackDamage: 27,
+    attackCooldownSec: 2.5,
+    chaseMemorySec: 4.8,
+    searchDurationSec: 4.5,
+    canSupernaturalBlink: false,
+    spawnCaptionEn: 'Something dark shifts behind you in the shadows...',
+    spawnCaptionKm: 'ស្រមោលខ្មៅកំពុងលបតាមពីក្រោយខ្នងអ្នក...',
+    homeCenter: { x: 0, z: 12 },
+    patrolPoints: [
+      { x: -12.0, z: 18.0 },
+      { x: 18.0, z: -16.0 },
+      { x: -20.0, z: -18.0 },
+      { x: 14.0, z: 22.0 },
+    ],
+  },
+  forest_spirit: {
+    id: 'forest_spirit',
+    nameEnglish: 'Forest Spirit',
+    nameKhmer: 'អ្នកតាព្រៃឈើ',
+    behaviorArchetype: 'tree_ambusher',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 46,
+    despawnRadius: 60,
+    territoryRadius: 34,
+    spawnCooldownSec: 15,
+    isUnderground: false,
+    canCrossWater: false,
+    radius: 0.46,
+    patrolSpeed: 1.68,
+    investigateSpeed: 2.65,
+    chaseSpeed: 4.72,
+    retreatSpeed: 4.3,
+    visionRange: 18.5,
+    fovRadians: 2.3,
+    flashlightSensitivity: 1.65,
+    flashlightRecoilThresholdSec: 2.35,
+    attackRange: 1.82,
+    attackWindupSec: 0.36,
+    attackDurationSec: 0.64,
+    attackDamage: 26,
+    attackCooldownSec: 2.7,
+    chaseMemorySec: 4.8,
+    searchDurationSec: 4.6,
+    canSupernaturalBlink: false,
+    spawnCaptionEn: 'Branches snap among the dark forest trunks...',
+    spawnCaptionKm: 'មែកឈើបាក់ឮសូរក្នុងព្រៃងងឹត...',
+    homeCenter: { x: -20, z: -40 },
+    patrolPoints: [
+      { x: -22.0, z: -42.0 },
+      { x: -15.5, z: -48.5 },
+      { x: -10.5, z: -36.0 },
+      { x: -19.5, z: -28.0 },
+      { x: -27.5, z: -38.5 },
+    ],
+  },
+  haunted_monk: {
+    id: 'haunted_monk',
+    nameEnglish: 'Haunted Monk Spirit',
+    nameKhmer: 'វិញ្ញាណសង្ឃខ្មោច',
+    behaviorArchetype: 'pagoda_haunt',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 46,
+    despawnRadius: 58,
+    territoryRadius: 32,
+    spawnCooldownSec: 15,
+    isUnderground: false,
+    canCrossWater: false,
+    radius: 0.44,
+    patrolSpeed: 1.45,
+    investigateSpeed: 2.15,
+    chaseSpeed: 4.05,
+    retreatSpeed: 3.3,
+    visionRange: 21.0,
+    fovRadians: 2.15,
+    flashlightSensitivity: 1.0,
+    flashlightRecoilThresholdSec: 0,
+    attackRange: 1.95,
+    attackWindupSec: 0.46,
+    attackDurationSec: 0.72,
+    attackDamage: 32,
+    attackCooldownSec: 3.1,
+    chaseMemorySec: 5.2,
+    searchDurationSec: 5.0,
+    canSupernaturalBlink: true,
+    spawnCaptionEn: 'A mournful pagoda bell rings near the Vihear...',
+    spawnCaptionKm: 'សំឡេងជួងវត្តបន្លឺឡើងគួរឱ្យព្រឺព្រួច...',
+    homeCenter: { x: -34, z: -34 },
+    patrolPoints: [
+      { x: -23.5, z: -34.0 },
+      { x: -31.5, z: -34.0 },
+      { x: -34.5, z: -33.0 },
+      { x: -34.5, z: -37.0 },
+      { x: -28.5, z: -35.5 },
+      { x: -24.5, z: -28.0 },
+    ],
+  },
+  cemetery_ghost: {
+    id: 'cemetery_ghost',
+    nameEnglish: 'Cemetery Ghost',
+    nameKhmer: 'ខ្មោចផ្នូរកប់សព',
+    behaviorArchetype: 'cemetery_guard',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 45,
+    despawnRadius: 56,
+    territoryRadius: 28,
+    spawnCooldownSec: 14,
+    isUnderground: false,
+    canCrossWater: false,
+    radius: 0.45,
+    patrolSpeed: 1.6,
+    investigateSpeed: 2.45,
+    chaseSpeed: 4.35,
+    retreatSpeed: 3.5,
+    visionRange: 19.5,
+    fovRadians: 2.3,
+    flashlightSensitivity: 1.1,
+    flashlightRecoilThresholdSec: 0,
+    attackRange: 1.78,
+    attackWindupSec: 0.38,
+    attackDurationSec: 0.66,
+    attackDamage: 29,
+    attackCooldownSec: 2.85,
+    chaseMemorySec: 4.5,
+    searchDurationSec: 4.5,
+    canSupernaturalBlink: true,
+    spawnCaptionEn: 'Grave soil stirs beside the old stupas...',
+    spawnCaptionKm: 'ដីផ្នូរកប់សពរង្គើនៅក្បែរចេតិយចាស់...',
+    homeCenter: { x: -33, z: 46 },
+    patrolPoints: [
+      { x: -25.5, z: 46.0 },
+      { x: -29.8, z: 45.8 },
+      { x: -34.2, z: 43.2 },
+      { x: -38.8, z: 45.0 },
+      { x: -34.6, z: 48.8 },
+      { x: -29.5, z: 49.0 },
+    ],
+  },
   white_woman: {
     id: 'white_woman',
     nameEnglish: 'The White-Clothed Woman',
     nameKhmer: 'ស្ត្រីសម្លៀកបំពាក់ស',
+    behaviorArchetype: 'lakeside_specter',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 52,
+    despawnRadius: 68,
+    territoryRadius: 46,
+    spawnCooldownSec: 14,
     isUnderground: false,
     canCrossWater: true,
     radius: 0.42,
@@ -113,6 +354,8 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     chaseMemorySec: 4.0,
     searchDurationSec: 4.0,
     canSupernaturalBlink: true,
+    spawnCaptionEn: 'A white figure glides above the misty river water...',
+    spawnCaptionKm: 'ស្រមោលសអណ្តែតលើផ្ទៃទឹកទន្លេ...',
     homeCenter: { x: 40, z: 6 },
     patrolPoints: [
       { x: 42.0, z: 10.0 },
@@ -127,6 +370,12 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     id: 'forest_shadow',
     nameEnglish: 'The Forest Shadow',
     nameKhmer: 'ស្រមោលព្រៃ',
+    behaviorArchetype: 'tree_ambusher',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 48,
+    despawnRadius: 62,
+    territoryRadius: 36,
+    spawnCooldownSec: 14,
     isUnderground: false,
     canCrossWater: false,
     radius: 0.45,
@@ -146,6 +395,8 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     chaseMemorySec: 5.0,
     searchDurationSec: 4.8,
     canSupernaturalBlink: false,
+    spawnCaptionEn: 'A tall shadow darts behind the bamboo thicket...',
+    spawnCaptionKm: 'ស្រមោលខ្ពស់លោតពួនក្រោយគុម្ពឫស្សី...',
     homeCenter: { x: -34, z: 24 },
     patrolPoints: [
       { x: -34.0, z: 20.0 },
@@ -160,6 +411,12 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     id: 'temple_guardian',
     nameEnglish: 'The Temple Guardian',
     nameKhmer: 'អ្នកយាមប្រាសាទ',
+    behaviorArchetype: 'temple_warden',
+    spawnMode: 'domain',
+    spawnTriggerRadius: 46,
+    despawnRadius: 62,
+    territoryRadius: 34,
+    spawnCooldownSec: 15,
     isUnderground: false,
     canCrossWater: false,
     radius: 0.5,
@@ -179,6 +436,8 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
     chaseMemorySec: 5.5,
     searchDurationSec: 5.5,
     canSupernaturalBlink: false,
+    spawnCaptionEn: 'Heavy stone footsteps stir within the ancient temple...',
+    spawnCaptionKm: 'ស្នូរជើងថ្មធ្ងន់បន្លឺឡើងក្នុងប្រាសាទបុរាណ...',
     homeCenter: { x: 4, z: -55 },
     patrolPoints: [
       { x: 10.0, z: -54.0 },
@@ -190,27 +449,35 @@ export const GHOST_PROFILES: Record<GhostTypeId, GhostProfile> = {
   },
   underground_entity: {
     id: 'underground_entity',
-    nameEnglish: 'The Underground Entity',
-    nameKhmer: 'វិញ្ញាណក្រោមដី',
+    nameEnglish: 'Underground Creature',
+    nameKhmer: 'សត្វអាថ៌កំបាំងក្រោមដី',
+    behaviorArchetype: 'tunnel_hunter',
+    spawnMode: 'underground',
+    spawnTriggerRadius: 24,
+    despawnRadius: 34,
+    territoryRadius: 72,
+    spawnCooldownSec: 10,
     isUnderground: true,
     canCrossWater: false,
     radius: 0.46,
-    patrolSpeed: 1.9,
-    investigateSpeed: 2.75,
-    chaseSpeed: 4.55,
-    retreatSpeed: 3.8,
-    visionRange: 16.5,
-    fovRadians: 2.3,
-    flashlightSensitivity: 1.35,
+    patrolSpeed: 2.05,
+    investigateSpeed: 2.95,
+    chaseSpeed: 4.92,
+    retreatSpeed: 3.9,
+    visionRange: 17.5,
+    fovRadians: 2.35,
+    flashlightSensitivity: 1.4,
     flashlightRecoilThresholdSec: 0,
-    attackRange: 1.75,
-    attackWindupSec: 0.35,
-    attackDurationSec: 0.65,
+    attackRange: 1.78,
+    attackWindupSec: 0.34,
+    attackDurationSec: 0.64,
     attackDamage: 30,
-    attackCooldownSec: 2.9,
+    attackCooldownSec: 2.8,
     chaseMemorySec: 5.5,
     searchDurationSec: 5.0,
-    canSupernaturalBlink: false,
+    canSupernaturalBlink: true,
+    spawnCaptionEn: 'Claws scrape along the damp cavern stone below...',
+    spawnCaptionKm: 'សំឡេងក្រញាំកោសថ្មល្អាងងងឹតខាងក្រោម...',
     homeCenter: { x: -16, z: -26 },
     patrolPoints: [
       { x: -26.0, z: 12.0 },
@@ -250,10 +517,20 @@ export interface GhostActorState {
   blinkCooldownTimer: number;
   fadeAlpha: number; // 0..1 visibility for vanish/reappear transitions
   losCheckCooldown: number;
+  spawned: boolean;
+  spawnCooldownTimer: number;
+  ambushHoldTimer: number;
   active: boolean;
 }
 
-export type GhostSoundCueType = 'alert' | 'attack_windup' | 'attack_hit' | 'vanish' | 'whisper';
+export type GhostSoundCueType =
+  | 'alert'
+  | 'attack_windup'
+  | 'attack_hit'
+  | 'vanish'
+  | 'whisper'
+  | 'spawn'
+  | 'despawn';
 
 export interface GhostAudioTrigger {
   ghostId: GhostTypeId;
@@ -280,11 +557,13 @@ export interface GhostWorldEnvironment {
 }
 
 const COMPASS_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+const EMPTY_AUDIO_TRIGGERS: GhostAudioTrigger[] = [];
 
 export function createGhostActor(id: GhostTypeId): GhostActorState {
   const profile = GHOST_PROFILES[id];
   const p0 = profile.patrolPoints[0];
   const startY = profile.isUnderground ? -4.2 : getTerrainHeightAt(p0.x, p0.z);
+  const startSpawned = profile.spawnMode !== 'darkness_stalker';
   return {
     profile,
     state: 'PATROL',
@@ -307,9 +586,12 @@ export function createGhostActor(id: GhostTypeId): GhostActorState {
     attackDidDealDamage: false,
     flashlightGlareTimer: 0,
     blinkCooldownTimer: 16,
-    fadeAlpha: 1,
+    fadeAlpha: startSpawned ? 1 : 0,
     losCheckCooldown: 0,
-    active: true,
+    spawned: startSpawned,
+    spawnCooldownTimer: profile.spawnMode === 'darkness_stalker' ? 12 : 0,
+    ambushHoldTimer: 0,
+    active: startSpawned,
   };
 }
 
@@ -325,6 +607,7 @@ export function transitionGhostState(actor: GhostActorState, next: GhostAIState)
 
 export class GhostDirector {
   public readonly ghosts: GhostActorState[];
+  private readonly audioTriggersBuf: GhostAudioTrigger[] = [];
   private difficulty: DifficultyTuning;
   private quality: GraphicsQuality;
 
@@ -336,6 +619,11 @@ export class GhostDirector {
     this.quality = quality;
     this.ghosts = [
       createGhostActor('village_ghost'),
+      createGhostActor('female_ghost'),
+      createGhostActor('shadow_monster'),
+      createGhostActor('forest_spirit'),
+      createGhostActor('haunted_monk'),
+      createGhostActor('cemetery_ghost'),
       createGhostActor('white_woman'),
       createGhostActor('forest_shadow'),
       createGhostActor('temple_guardian'),
@@ -363,11 +651,200 @@ export class GhostDirector {
   }
 
   public getGhost(id: GhostTypeId): GhostActorState {
-    const found = this.ghosts.find((g) => g.profile.id === id);
-    if (!found) {
-      throw new Error(`Unknown ghost id: ${id}`);
+    for (let i = 0; i < this.ghosts.length; i++) {
+      if (this.ghosts[i].profile.id === id) {
+        return this.ghosts[i];
+      }
     }
-    return found;
+    throw new Error(`Unknown ghost id: ${id}`);
+  }
+
+  public getSpawnedGhostIds(): GhostTypeId[] {
+    const out: GhostTypeId[] = [];
+    for (let i = 0; i < this.ghosts.length; i++) {
+      if (this.ghosts[i].spawned) {
+        out.push(this.ghosts[i].profile.id);
+      }
+    }
+    return out;
+  }
+
+  public spawnGhostAt(id: GhostTypeId, x: number, z: number, yaw = 0): GhostActorState {
+    const g = this.getGhost(id);
+    g.x = x;
+    g.z = z;
+    g.y = g.profile.isUnderground ? -4.2 : getTerrainHeightAt(x, z);
+    g.yaw = yaw;
+    g.spawned = true;
+    g.active = true;
+    g.fadeAlpha = 1;
+    g.spawnCooldownTimer = 0;
+    transitionGhostState(g, 'PATROL');
+    return g;
+  }
+
+  public despawnGhost(id: GhostTypeId, cooldownSec?: number): void {
+    const g = this.getGhost(id);
+    g.spawned = false;
+    g.active = false;
+    g.fadeAlpha = 0;
+    g.speed = 0;
+    g.flashlightGlareTimer = 0;
+    g.spawnCooldownTimer = cooldownSec ?? g.profile.spawnCooldownSec;
+    transitionGhostState(g, 'PATROL');
+  }
+
+  private evaluateSpawnDespawn(
+    g: GhostActorState,
+    safeDt: number,
+    nowSec: number,
+    player: PlayerTargetContext,
+    world: GhostWorldEnvironment,
+    triggers: GhostAudioTrigger[],
+  ): boolean {
+    const prof = g.profile;
+    g.spawnCooldownTimer = Math.max(0, g.spawnCooldownTimer - safeDt);
+
+    const distPlayerToActor = Math.hypot(player.x - g.x, player.z - g.z);
+    const distPlayerToHome = Math.hypot(player.x - prof.homeCenter.x, player.z - prof.homeCenter.z);
+    const nearSouthMouth = Math.hypot(player.x + 26, player.z - 34) < 16;
+    const nearTempleMouth = Math.hypot(player.x - 4, player.z + 69) < 16;
+    const nearAnyTunnelMouth = nearSouthMouth || nearTempleMouth;
+
+    if (!g.spawned) {
+      if (g.spawnCooldownTimer > 0) return false;
+
+      if (prof.spawnMode === 'darkness_stalker') {
+        if (player.isUnderground || nowSec < 10) return false;
+        const distFromLitShrine = Math.hypot(player.x - 2.5, player.z - 11.5);
+        if (player.flashlightOn && distFromLitShrine < 16) return false;
+
+        // Materialize behind/flanking the player in darkness (~17m away)
+        const flankSign = nowSec % 2 < 1 ? 1 : -1;
+        const behindAngle = player.yaw + Math.PI + flankSign * 0.48;
+        const spawnDist = 17.5;
+        let sx = player.x + -Math.sin(behindAngle) * spawnDist;
+        let sz = player.z + -Math.cos(behindAngle) * spawnDist;
+        const clampR = Math.max(12, world.playableRadius - 6);
+        const radial = Math.hypot(sx, sz);
+        if (radial > clampR) {
+          sx = (sx / radial) * clampR;
+          sz = (sz / radial) * clampR;
+        }
+        const sy = getTerrainHeightAt(sx, sz);
+        if (sy < -0.75) return false; // avoid deep river water spawn
+
+        g.x = sx;
+        g.y = sy;
+        g.z = sz;
+        g.yaw = Math.atan2(-(player.x - sx), -(player.z - sz));
+        g.lastProgressX = sx;
+        g.lastProgressZ = sz;
+        g.spawned = true;
+        g.active = true;
+        g.fadeAlpha = 0.08;
+        transitionGhostState(g, 'PATROL');
+        triggers.push({
+          ghostId: prof.id,
+          cue: 'spawn',
+          distance: Math.hypot(player.x - sx, player.z - sz),
+        });
+        return true;
+      }
+
+      if (prof.spawnMode === 'underground') {
+        if (!player.isUnderground && !nearAnyTunnelMouth) return false;
+        // Pick an underground waypoint at least 10m away from player
+        let chosen = prof.patrolPoints[0];
+        let bestScore = -1;
+        for (let p = 0; p < prof.patrolPoints.length; p++) {
+          const pt = prof.patrolPoints[p];
+          const d = Math.hypot(pt.x - player.x, pt.z - player.z);
+          if (d >= 10 && (bestScore < 0 || d < bestScore)) {
+            bestScore = d;
+            chosen = pt;
+          }
+        }
+        g.x = chosen.x;
+        g.z = chosen.z;
+        g.y = -4.2;
+        g.lastProgressX = chosen.x;
+        g.lastProgressZ = chosen.z;
+        g.spawned = true;
+        g.active = true;
+        g.fadeAlpha = 0.1;
+        transitionGhostState(g, 'PATROL');
+        triggers.push({
+          ghostId: prof.id,
+          cue: 'spawn',
+          distance: Math.hypot(player.x - chosen.x, player.z - chosen.z),
+        });
+        return true;
+      }
+
+      // Surface domain spawn
+      if (!player.isUnderground && distPlayerToHome <= prof.spawnTriggerRadius) {
+        let chosen = prof.patrolPoints[0];
+        for (let p = 0; p < prof.patrolPoints.length; p++) {
+          const pt = prof.patrolPoints[p];
+          if (Math.hypot(pt.x - player.x, pt.z - player.z) >= 10) {
+            chosen = pt;
+            break;
+          }
+        }
+        g.x = chosen.x;
+        g.z = chosen.z;
+        g.y = getTerrainHeightAt(chosen.x, chosen.z);
+        g.lastProgressX = chosen.x;
+        g.lastProgressZ = chosen.z;
+        g.spawned = true;
+        g.active = true;
+        g.fadeAlpha = 0.08;
+        transitionGhostState(g, 'PATROL');
+        triggers.push({
+          ghostId: prof.id,
+          cue: 'spawn',
+          distance: Math.hypot(player.x - chosen.x, player.z - chosen.z),
+        });
+        return true;
+      }
+
+      return false;
+    }
+
+    // Active creature despawn rules (always keep nearby engaged creatures alive so tests & fights never pop out mid-encounter)
+    if (prof.spawnMode === 'darkness_stalker') {
+      const burnedOut = g.state === 'RETREAT' && g.stateTimer >= 2.2;
+      const fledTooFar = distPlayerToActor > prof.despawnRadius && g.state === 'PATROL';
+      if (player.isUnderground || burnedOut || fledTooFar) {
+        this.despawnGhost(prof.id);
+        triggers.push({ ghostId: prof.id, cue: 'despawn', distance: distPlayerToActor });
+        return false;
+      }
+      return true;
+    }
+
+    if (prof.spawnMode === 'underground') {
+      if (!player.isUnderground && distPlayerToActor > 22 && !nearAnyTunnelMouth) {
+        this.despawnGhost(prof.id);
+        triggers.push({ ghostId: prof.id, cue: 'despawn', distance: distPlayerToActor });
+        return false;
+      }
+      return true;
+    }
+
+    // Domain creature despawns quietly when player leaves its domain completely and ghost isn't close or chasing
+    if (
+      g.state === 'PATROL' &&
+      distPlayerToActor > 34 &&
+      (player.isUnderground || distPlayerToHome > prof.despawnRadius)
+    ) {
+      this.despawnGhost(prof.id);
+      triggers.push({ ghostId: prof.id, cue: 'despawn', distance: distPlayerToActor });
+      return false;
+    }
+
+    return true;
   }
 
   public update(
@@ -378,7 +855,8 @@ export class GhostDirector {
     world: GhostWorldEnvironment,
   ): GhostDirectorTickResult {
     const safeDt = Math.min(Math.max(0, dt), 0.05);
-    const triggers: GhostAudioTrigger[] = [];
+    const triggers = this.audioTriggersBuf;
+    triggers.length = 0;
 
     let damageDealt = 0;
     let attackedBy: GhostTypeId | null = null;
@@ -388,11 +866,17 @@ export class GhostDirector {
     let highestThreatState: 'calm' | 'uneasy' | 'danger' | 'chased' = 'calm';
 
     // Determine active ghost cap by quality setting
-    const maxDistantUpdates = this.quality === 'low' ? 3 : 5;
+    const maxDistantUpdates = this.quality === 'low' ? 4 : 7;
     let activeUpdatedCount = 0;
 
     for (let i = 0; i < this.ghosts.length; i++) {
       const g = this.ghosts[i];
+      const isSpawned = this.evaluateSpawnDespawn(g, safeDt, nowSec, player, world, triggers);
+      if (!isSpawned) {
+        g.active = false;
+        continue;
+      }
+
       const distToPlayer = Math.hypot(player.x - g.x, player.z - g.z);
       const sameLayer = g.profile.isUnderground === player.isUnderground;
 
@@ -413,6 +897,7 @@ export class GhostDirector {
       g.attackCooldownTimer = Math.max(0, g.attackCooldownTimer - safeDt);
       g.blinkCooldownTimer = Math.max(0, g.blinkCooldownTimer - safeDt);
       g.losCheckCooldown = Math.max(0, g.losCheckCooldown - safeDt);
+      g.ambushHoldTimer = Math.max(0, g.ambushHoldTimer - safeDt);
 
       // Select layer-appropriate collision obstacles
       const boxes = g.profile.isUnderground ? world.undergroundBoxes : world.boxes;
@@ -443,7 +928,7 @@ export class GhostDirector {
         circles,
       });
 
-      // Forest Shadow flashlight recoil mechanic
+      // Flashlight glare recoil mechanic (Forest Shadow, Forest Spirit, Shadow Monster)
       if (
         g.profile.flashlightRecoilThresholdSec > 0 &&
         detection.flashlightHitOnGhost &&
@@ -461,14 +946,18 @@ export class GhostDirector {
         g.flashlightGlareTimer = Math.max(0, g.flashlightGlareTimer - safeDt * 0.7);
       }
 
-      // Listen for sound events
+      // Listen for sound events (Underground Creature gets sharper acoustic echo detection)
+      const acousticMult =
+        g.profile.behaviorArchetype === 'tunnel_hunter'
+          ? this.difficulty.hearingRangeMult * 1.3
+          : this.difficulty.hearingRangeMult;
       const heardSound =
         g.state !== 'CHASE' && g.state !== 'ATTACK' && g.state !== 'RETREAT'
           ? soundBus.findLoudestHeardEvent(
               g.x,
               g.z,
               g.profile.isUnderground,
-              this.difficulty.hearingRangeMult,
+              acousticMult,
               nowSec,
             )
           : null;
@@ -529,7 +1018,7 @@ export class GhostDirector {
       activeChaseCount,
       damageDealt,
       attackedBy,
-      audioTriggers: triggers,
+      audioTriggers: triggers.length === 0 ? EMPTY_AUDIO_TRIGGERS : triggers.slice(),
     };
   }
 
@@ -575,7 +1064,9 @@ export class GhostDirector {
           triggers.push({ ghostId: prof.id, cue: 'whisper', distance: detection.distance });
           break;
         }
-        if (g.stateTimer >= 1.8) {
+        // Tree ambushers linger still among trunks longer before resuming patrol
+        const idleDuration = prof.behaviorArchetype === 'tree_ambusher' ? 3.4 : 1.8;
+        if (g.stateTimer >= idleDuration) {
           transitionGhostState(g, 'PATROL');
         }
         break;
@@ -598,11 +1089,27 @@ export class GhostDirector {
           break;
         }
 
-        // White-Clothed Woman controlled supernatural mist reposition when far away
+        // Shadow Monster actively stalks darkness flanks behind the player instead of wandering randomly
+        if (prof.behaviorArchetype === 'darkness_stalker' && !player.isUnderground) {
+          const behindAngle = player.yaw + Math.PI + Math.sin(g.stateTimer * 0.45) * 0.55;
+          const stalkDist = 10.5;
+          moveTargetX = player.x + -Math.sin(behindAngle) * stalkDist;
+          moveTargetZ = player.z + -Math.cos(behindAngle) * stalkDist;
+          // Freeze ominously if player's flashlight is sweeping toward it at mid range
+          if (detection.flashlightHitOnGhost && detection.distance > 11) {
+            moveSpeed = 0;
+            g.yaw = Math.atan2(-(player.x - g.x), -(player.z - g.z));
+          } else {
+            moveSpeed = prof.patrolSpeed * speedScale * 1.15;
+          }
+          break;
+        }
+
+        // Controlled supernatural disappear & reappear mist reposition when out of immediate reach
         if (
           prof.canSupernaturalBlink &&
           g.blinkCooldownTimer <= 0 &&
-          detection.distance > 18 &&
+          detection.distance > 16 &&
           g.stateTimer > 5
         ) {
           const nextIdx = (g.patrolIndex + 2) % prof.patrolPoints.length;
@@ -610,10 +1117,10 @@ export class GhostDirector {
           if (Math.hypot(blinkPt.x - player.x, blinkPt.z - player.z) >= 12) {
             g.x = blinkPt.x;
             g.z = blinkPt.z;
-            g.y = getTerrainHeightAt(g.x, g.z);
+            g.y = prof.isUnderground ? -4.2 : getTerrainHeightAt(g.x, g.z);
             g.patrolIndex = (nextIdx + 1) % prof.patrolPoints.length;
-            g.fadeAlpha = 0.15;
-            g.blinkCooldownTimer = 22;
+            g.fadeAlpha = 0.12;
+            g.blinkCooldownTimer = 20;
             triggers.push({ ghostId: prof.id, cue: 'vanish', distance: detection.distance });
             break;
           }
@@ -622,8 +1129,11 @@ export class GhostDirector {
         const wp = prof.patrolPoints[g.patrolIndex];
         moveTargetX = wp.x;
         moveTargetZ = wp.z;
-        // White-Clothed Woman glides slowly when far away
-        const farSlowdown = prof.id === 'white_woman' && detection.distance > 16 ? 0.65 : 1.0;
+        // White-Clothed Woman & Haunted Monk glide slowly when far away
+        const farSlowdown =
+          (prof.id === 'white_woman' || prof.id === 'haunted_monk') && detection.distance > 16
+            ? 0.65
+            : 1.0;
         moveSpeed = prof.patrolSpeed * speedScale * farSlowdown;
 
         if (Math.hypot(wp.x - g.x, wp.z - g.z) < 0.9) {
@@ -680,6 +1190,17 @@ export class GhostDirector {
       }
 
       case 'CHASE': {
+        // Cemetery Ghost guards its grave perimeter — breaks chase if lured far past territory and out of immediate reach
+        if (
+          prof.behaviorArchetype === 'cemetery_guard' &&
+          Math.hypot(g.x - prof.homeCenter.x, g.z - prof.homeCenter.z) > prof.territoryRadius &&
+          detection.distance > prof.attackRange * 2.2
+        ) {
+          transitionGhostState(g, 'RETURN');
+          triggers.push({ ghostId: prof.id, cue: 'whisper', distance: detection.distance });
+          break;
+        }
+
         if (detection.detected) {
           g.alertMemoryX = player.x;
           g.alertMemoryZ = player.z;
@@ -794,7 +1315,10 @@ export class GhostDirector {
         }
 
         if (g.stateTimer >= prof.searchDurationSec * this.difficulty.searchDurationMult) {
-          if (prof.id === 'village_ghost' && detection.distance > 14) {
+          if (
+            (prof.id === 'village_ghost' || prof.id === 'female_ghost' || prof.id === 'haunted_monk') &&
+            detection.distance > 14
+          ) {
             g.fadeAlpha = 0.25;
             triggers.push({ ghostId: prof.id, cue: 'vanish', distance: detection.distance });
           }
@@ -811,7 +1335,7 @@ export class GhostDirector {
         moveTargetX = g.x + (awayX / awayLen) * 8 + (prof.homeCenter.x - g.x) * 0.25;
         moveTargetZ = g.z + (awayZ / awayLen) * 8 + (prof.homeCenter.z - g.z) * 0.25;
         moveSpeed = prof.retreatSpeed * speedScale;
-        g.fadeAlpha = Math.max(0.32, 1 - g.stateTimer * 0.25);
+        g.fadeAlpha = Math.max(0.24, 1 - g.stateTimer * 0.32);
 
         if (g.stateTimer >= 3.2) {
           transitionGhostState(g, 'RETURN');

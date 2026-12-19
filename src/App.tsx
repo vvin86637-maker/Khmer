@@ -5,6 +5,7 @@ import {
   requestMobileFullscreenAndLandscape,
 } from './android/androidConfig';
 import type { InspectOutcome } from './characters/PlayerController';
+import type { ScareCaptionPayload } from './scenes/SceneManager';
 import { ErrorBoundary } from './scripts/ErrorBoundary';
 import { bootstrapGameRuntime, type GameRuntimeHandle } from './scripts/GameBootstrap';
 import {
@@ -14,6 +15,7 @@ import {
   transitionGameState,
 } from './systems/GameStateMachine';
 import type { PlayerStatusSnapshot } from './systems/playerState';
+import { getSavedGameSummary, type SaveGameSummary } from './systems/SaveManager';
 import { type GameSettings, loadSettings, saveSettings } from './systems/SettingsManager';
 import { ExitScreen } from './ui/ExitScreen';
 import { GameOverModal, type GameOverSummary } from './ui/GameOverModal';
@@ -29,13 +31,26 @@ const INITIAL_PLAYER_STATUS: PlayerStatusSnapshot = {
   maxStamina: 100,
   flashlightOn: true,
   flashlightBattery: 100,
+  batteries: 1,
+  medkits: 1,
+  keyCount: 0,
+  documentCount: 0,
+  totalDocuments: 5,
   cameraMode: 'third_person',
   movementMode: 'idle',
   isCrouched: false,
   isGrounded: true,
   interactionId: null,
   interactionPrompt: null,
-  objectiveText: 'Explore the village & inspect nearby clues',
+  chapterIndex: 1,
+  chapterTitle: 'Chapter I · Voices of the Village',
+  chapterTitleKm: 'ជំពូកទី១ · សំឡេងហៅក្នុងភូមិ',
+  objectiveText: 'Inspect the Stilt House clues & find the School Key near the Pagoda',
+  objectiveTextKm: 'ស្វែងរកតម្រុយក្នុងផ្ទះឈើ និងយកកូនសោសាលានៅវត្ត',
+  storyCompleted: false,
+  difficultyLabel: 'Normal',
+  clockLabel: '21:15',
+  weatherLabel: 'Clear',
   threatLevel: 'calm',
   dangerBearing: null,
   damageFlash: 0,
@@ -54,12 +69,15 @@ function GameShell() {
       ? 'playing'
       : 'title',
   );
+  const [saveSummary, setSaveSummary] = useState<SaveGameSummary | null>(() =>
+    getSavedGameSummary(),
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [zoneLabel, setZoneLabel] = useState('South Village Path');
   const [compassBearing, setCompassBearing] = useState('N');
   const [playerStatus, setPlayerStatus] = useState<PlayerStatusSnapshot>(INITIAL_PLAYER_STATUS);
   const [inspectMessage, setInspectMessage] = useState<InspectOutcome | null>(null);
-  const [scareCaption, setScareCaption] = useState<string | null>(null);
+  const [scareCaption, setScareCaption] = useState<ScareCaptionPayload | null>(null);
   const [gameOverSummary, setGameOverSummary] = useState<GameOverSummary | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -72,6 +90,9 @@ function GameShell() {
     setScreen(next);
     syncDocumentBodyState(next);
     runtimeRef.current?.sceneManager.setScreenState(next);
+    if (next === 'title') {
+      setSaveSummary(getSavedGameSummary());
+    }
   }, []);
 
   // Mount WebGLRenderer + Haunted Khmer Village scene once
@@ -99,7 +120,7 @@ function GameShell() {
             inspectTimeoutRef.current = window.setTimeout(() => {
               setInspectMessage(null);
               inspectTimeoutRef.current = null;
-            }, 6200);
+            }, 6400);
           }
         },
         onScareCaption: (caption) => {
@@ -112,7 +133,7 @@ function GameShell() {
             scareTimeoutRef.current = window.setTimeout(() => {
               setScareCaption(null);
               scareTimeoutRef.current = null;
-            }, 4600);
+            }, 4800);
           }
         },
         onGameOver: (summary) => {
@@ -193,10 +214,36 @@ function GameShell() {
     runtimeRef.current?.sceneManager.getRendererCanvas().focus();
   }, [commitScreen]);
 
+  const handleContinueGame = useCallback(() => {
+    runtimeRef.current?.audio.unlockAndStart();
+    runtimeRef.current?.audio.playUiSelect();
+    if (detectTouchEnvironment()) {
+      void requestMobileFullscreenAndLandscape();
+    }
+    const loaded = runtimeRef.current?.sceneManager.loadSavedRun() ?? false;
+    setSettingsOpen(false);
+    setGameOverSummary(null);
+    if (loaded) {
+      commitScreen(transitionGameState(screenRef.current, 'NEW_GAME'));
+      runtimeRef.current?.sceneManager.getRendererCanvas().focus();
+    } else {
+      handleNewGame();
+    }
+  }, [commitScreen, handleNewGame]);
+
   const handlePause = useCallback(() => {
     runtimeRef.current?.audio.playUiSelect();
     commitScreen(transitionGameState(screenRef.current, 'PAUSE'));
   }, [commitScreen]);
+
+  const handleSaveGame = useCallback((): boolean => {
+    const ok = runtimeRef.current?.sceneManager.saveCurrentGame() ?? false;
+    if (ok) {
+      runtimeRef.current?.audio.playUiSelect();
+      setSaveSummary(getSavedGameSummary());
+    }
+    return ok;
+  }, []);
 
   const handleResume = useCallback(() => {
     runtimeRef.current?.audio.unlockAndStart();
@@ -248,6 +295,16 @@ function GameShell() {
     runtimeRef.current?.sceneManager.toggleCameraMode();
   }, []);
 
+  const handleUseMedkit = useCallback(() => {
+    runtimeRef.current?.audio.unlockAndStart();
+    runtimeRef.current?.sceneManager.useMedkit();
+  }, []);
+
+  const handleUseBattery = useCallback(() => {
+    runtimeRef.current?.audio.unlockAndStart();
+    runtimeRef.current?.sceneManager.useBattery();
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     const updated = saveSettings({
       ...settingsRef.current,
@@ -255,6 +312,30 @@ function GameShell() {
     });
     setSettings(updated);
     runtimeRef.current?.sceneManager.applySettings(updated);
+  }, []);
+
+  const handleTouchMove = useCallback((right: number, forward: number) => {
+    runtimeRef.current?.input.setTouchMove(right, forward);
+  }, []);
+
+  const handleTouchLook = useCallback((dx: number, dy: number) => {
+    runtimeRef.current?.input.addTouchLook(dx, dy);
+  }, []);
+
+  const handleTouchSprint = useCallback((held: boolean) => {
+    runtimeRef.current?.input.setTouchSprint(held);
+  }, []);
+
+  const handleTouchCrouchToggle = useCallback(() => {
+    runtimeRef.current?.input.queueTouchCrouchToggle();
+  }, []);
+
+  const handleTouchJump = useCallback(() => {
+    runtimeRef.current?.input.queueTouchJump();
+  }, []);
+
+  const handleTouchInteract = useCallback(() => {
+    runtimeRef.current?.input.queueTouchInteract();
   }, []);
 
   const showTouchControls =
@@ -288,6 +369,8 @@ function GameShell() {
 
       {screen === 'title' && (
         <TitleScreen
+          saveSummary={saveSummary}
+          onContinueGame={handleContinueGame}
           onNewGame={handleNewGame}
           onOpenSettings={() => {
             runtimeRef.current?.audio.unlockAndStart();
@@ -310,20 +393,23 @@ function GameShell() {
           showTouchControls={showTouchControls}
           onToggleFlashlight={handleToggleFlashlight}
           onToggleCameraMode={handleToggleCameraMode}
+          onUseMedkit={handleUseMedkit}
+          onUseBattery={handleUseBattery}
           onToggleMute={handleToggleMute}
           onPause={handlePause}
-          onTouchMove={(right, forward) => runtimeRef.current?.input.setTouchMove(right, forward)}
-          onTouchLook={(dx, dy) => runtimeRef.current?.input.addTouchLook(dx, dy)}
-          onTouchSprint={(held) => runtimeRef.current?.input.setTouchSprint(held)}
-          onTouchCrouchToggle={() => runtimeRef.current?.input.queueTouchCrouchToggle()}
-          onTouchJump={() => runtimeRef.current?.input.queueTouchJump()}
-          onTouchInteract={() => runtimeRef.current?.input.queueTouchInteract()}
+          onTouchMove={handleTouchMove}
+          onTouchLook={handleTouchLook}
+          onTouchSprint={handleTouchSprint}
+          onTouchCrouchToggle={handleTouchCrouchToggle}
+          onTouchJump={handleTouchJump}
+          onTouchInteract={handleTouchInteract}
         />
       )}
 
       {screen === 'paused' && !settingsOpen && (
         <PauseModal
           onResume={handleResume}
+          onSaveGame={handleSaveGame}
           onOpenSettings={() => {
             runtimeRef.current?.audio.playUiSelect();
             setSettingsOpen(true);

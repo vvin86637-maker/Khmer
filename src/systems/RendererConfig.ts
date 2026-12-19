@@ -56,9 +56,11 @@ export function createConfiguredRenderer(
   container.appendChild(renderer.domElement);
 
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+  const roomEnv = new RoomEnvironment();
+  const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
   scene.environment = envTarget.texture;
   scene.environmentIntensity = 0.28;
+  roomEnv.dispose();
   pmremGenerator.dispose();
 
   const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
@@ -68,6 +70,7 @@ export function createConfiguredRenderer(
     isSoftwareGl,
     maxAnisotropy,
     disposeEnvironment: () => {
+      scene.environment = null;
       envTarget.dispose();
     },
   };
@@ -95,5 +98,17 @@ export function applyRendererQuality(
     moonLight.shadow.camera.top = d;
     moonLight.shadow.camera.bottom = -d;
     moonLight.shadow.camera.updateProjectionMatrix();
+
+    if (
+      moonLight.shadow.mapSize.x !== androidCfg.shadowMapSize ||
+      moonLight.shadow.mapSize.y !== androidCfg.shadowMapSize
+    ) {
+      moonLight.shadow.mapSize.set(androidCfg.shadowMapSize, androidCfg.shadowMapSize);
+      if (moonLight.shadow.map) {
+        moonLight.shadow.map.dispose();
+        moonLight.shadow.map = null;
+      }
+      moonLight.shadow.needsUpdate = true;
+    }
   }
 }

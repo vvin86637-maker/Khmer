@@ -38,8 +38,9 @@ export class WorldStreamer {
 
       if (z.layer === 'underground') {
         const nearSouthPortal = Math.hypot(playerX + 26, playerZ - 34) < 18;
+        const nearWestPortal = Math.hypot(playerX + 48, playerZ + 15) < 18;
         const nearNorthPortal = Math.hypot(playerX - 4, playerZ + 69) < 18;
-        const visible = isUnderground || nearSouthPortal || nearNorthPortal;
+        const visible = isUnderground || nearSouthPortal || nearWestPortal || nearNorthPortal;
         z.group.visible = visible;
         for (let l = 0; l < z.lights.length; l++) {
           z.lights[l].visible = visible;
@@ -51,6 +52,7 @@ export class WorldStreamer {
       if (isUnderground) {
         const nearPortal =
           Math.hypot(playerX + 26, playerZ - 34) < 16 ||
+          Math.hypot(playerX + 48, playerZ + 15) < 16 ||
           Math.hypot(playerX - 4, playerZ + 69) < 16;
         z.group.visible = nearPortal;
         for (let l = 0; l < z.lights.length; l++) {
@@ -61,13 +63,15 @@ export class WorldStreamer {
 
       const dist = Math.hypot(playerX - z.centerX, playerZ - z.centerZ);
       const maxRange = z.baseRadius * this.drawMultiplier;
-      const visible = dist <= maxRange;
-      z.group.visible = visible;
+      const groupThreshold = z.group.visible ? maxRange * 1.08 : maxRange;
+      z.group.visible = dist <= groupThreshold;
 
-      // Keep lights active only slightly closer than mesh silhouette culling for mobile GPU budget
+      // Keep lights active only within mobile GPU budget, with spatial hysteresis to prevent shader-recompilation flicker
       const lightRange = maxRange * 0.78;
       for (let l = 0; l < z.lights.length; l++) {
-        z.lights[l].visible = dist <= lightRange;
+        const light = z.lights[l];
+        const lightThreshold = light.visible ? lightRange * 1.12 : lightRange;
+        light.visible = dist <= lightThreshold;
       }
     }
   }
